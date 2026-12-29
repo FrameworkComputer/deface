@@ -8,6 +8,8 @@ module Deface
         /\.\w+\z/ # ending with a file extension
       ].freeze
 
+      TEMPLATE_SOURCES = [:template, :partial].freeze
+
       # Finds all applicable overrides for supplied template
       def find(details)
         return [] if self.all.empty? || details.empty?
@@ -25,9 +27,9 @@ module Deface
 
       # Finds all overrides that are using a template / parital as there source
       def find_using(virtual_path)
-        self.all.map do |key, overrides_by_name|
+        self.all.map do |_key, overrides_by_name|
           overrides_by_name.values.select do |override|
-            [:template, :partial].include?(override.source_argument) && override.args[override.source_argument] == virtual_path
+            TEMPLATE_SOURCES.include?(override.source_argument) && override.args[override.source_argument] == virtual_path
           end
         end.flatten
       end

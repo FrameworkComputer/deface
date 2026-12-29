@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 module Deface
   module DSL
     class Context
@@ -8,8 +10,8 @@ module Deface
 
       def create_override
         options = {
-          :name => @name, 
-          :virtual_path => @virtual_path,
+          name: @name,
+          virtual_path: @virtual_path,
         }.merge(@action || {}).merge(@source || {}).merge(@options)
 
         Deface::Override.new(options)

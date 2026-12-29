@@ -1,10 +1,11 @@
+# frozen_string_literal: true
+
 require 'deface'
 
 namespace :deface do
 
   desc "Precompiles overrides into template files"
-  task :precompile => [:environment, :clean] do |t, args|
-    require "deface/action_view_extensions"
+  task precompile: [:environment, :clean] do
     Deface::Precompiler.precompile()
   end
 

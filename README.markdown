@@ -1,110 +1,266 @@
 # Deface
 
-[![Travis build](https://secure.travis-ci.org/spree/deface.svg?branch=master)](https://travis-ci.com/github/spree/deface)
+[![CI](https://github.com/FrameworkComputer/deface/actions/workflows/main.yml/badge.svg)](https://github.com/FrameworkComputer/deface/actions/workflows/main.yml)
 
-Deface is a library that allows you to customize HTML (ERB, Haml and Slim) views in a Rails application without editing the underlying view.
+Deface customizes the ERB, Haml and Slim views of a Rails application without editing the view files. It is for applications that render views they don't own, such as the ones an engine like Spree ships.
 
-It allows you to easily target html & erb elements as the hooks for customization using CSS selectors as supported by Nokogiri.
+You write an override: a CSS selector that finds an element or an ERB tag in a view, and an action to take on it, such as inserting markup after it or removing it. Deface applies the override when Rails compiles the view.
 
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [Usage](#usage): [`.deface` files](#using-the-deface-dsl-deface-files) or [`Deface::Override`](#using-defaceoverride)
+- [Rake tasks](#rake-tasks)
+- [Production & precompiling](#production--precompiling)
+- [Implementation](#implementation): what selectors match against
+- [Caveats](#caveats)
+- [Upgrading](#upgrading)
+
+## Requirements
+
+- Ruby 3.3 or newer
+- Rails 8.0 or newer
+- Haml 7, only for applications that use Haml
+- Slim, only for applications that use Slim. The specs run against Slim 5.
+
+## Installation
+
+Version 2.0.0, which this README describes, is not on RubyGems yet. Install it from this repository:
+
+```ruby
+# Gemfile
+gem "deface", github: "FrameworkComputer/deface"
+```
+
+Deface keeps `app/overrides` out of Rails' autoloaders, in the application and in every engine, because override files don't define the constants an autoloader expects.
+
+## Quick start
+
+Say `app/views/posts/_post.html.erb` contains:
+
+```erb
+<h1>Hello</h1>
+<p>Body</p>
+```
+
+Generate an override for it:
+
+```console
+$ bin/rails generate deface:override posts/_post add_headline
+      create  app/overrides/posts/_post/add_headline.html.erb.deface
+```
+
+The generated file is a working example. The comment holds the action and its selector, and the rest is the markup to insert:
+
+```erb
+<!-- insert_after 'h1' -->
+<h2>These robots are awesome.</h2>
+```
+
+Check the result without opening a browser:
+
+```console
+$ bin/rails 'deface:get_result[posts/_post]'
+---------------- Before ----------------
+<h1>Hello</h1>
+<p>Body</p>
+
+---------------- Overrides (1)--------
+- 'add_headline' will be applied.
+
+---------------- After ----------------
+<h1>Hello</h1>
+<h2>These robots are awesome.</h2>
+
+<p>Body</p>
+
+---------------- Diff -----------------
+Add 'diffy' to your Gemfile to see the diff.
+```
+
+For a Haml or Slim override, pass `--template-engine=haml` or `--template-engine=slim` to the generator.
 
 ## Usage
 
-There are two ways of using Deface:
+There are two ways to write an override:
 
-- Using `Deface::Override` - this is the traditional method whereby you define instances of the Deface::Override class directly.
-- Using the Deface DSL (.deface files) - the DSL provides a terser syntax, and better organization of the individual override files.
+- [`.deface` files](#using-the-deface-dsl-deface-files), the DSL. It is shorter, and the path of the file says which view it changes.
+- [`Deface::Override`](#using-defaceoverride) instances in Ruby files.
 
-Both methods are interoperable, so you can use a mix, and redefine overrides defined one-way using the other.
+Both take the same actions, sources and options. You can mix them, and redefine an override written one way with the other.
 
+Overrides live in `app/overrides`, in the application or in an engine. Deface loads them itself. Don't require them manually, because that can cause problems for precompiling.
 
+## Using the Deface DSL (.deface files)
+
+The path of a `.deface` file matches the path of the view it changes. To override this view:
+
+    app/views/posts/_post.html.erb
+
+add a file in this directory, under any name:
+
+    app/overrides/posts/_post/my_override.html.erb.deface
+
+The file name without its extensions, here `my_override`, becomes the name of the override.
+
+The file starts with a comment that holds the [action](#action) and any [options](#optional), followed by the markup:
+
+```erb
+<!-- insert_after 'h1' -->
+<h2>These robots are awesome.</h2>
+```
+
+In Haml, name the file `my_override.html.haml.deface`:
+
+```haml
+/
+  insert_after 'h1'
+%h2 These robots are awesome.
+```
+
+In Slim, name it `my_override.html.slim.deface`:
+
+```slim
+/
+  insert_after 'h1'
+h2 These robots are awesome.
+```
+
+The markup can use a different template language from the view.
+
+### Additional options
+
+The comment takes the same options as `Deface::Override`:
+
+```erb
+<!-- replace_contents 'h1' closing_selector 'div#intro'
+  sequence :before => 'my_other_override'
+  disabled -->
+<p>This is a complicated example</p>
+```
+
+- In an ERB comment, write hashes as `:before => 'name'`, with a single pair. `before: 'name'` and hashes with several pairs raise a `SyntaxError`.
+- In a Haml or Slim comment, put each action or option on its own line.
+
+### Disabled / enabled
+
+The DSL has no `:disabled => true`. Write `disabled` or `enabled` instead:
+
+```erb
+<!-- disabled -->
+```
+
+### DSL usage for overrides that do not include markup
+
+Actions such as `remove`, `set_attributes`, `add_to_attributes` and `remove_from_attributes` need no markup. Leave the template language out of the file name:
+
+    app/overrides/posts/_post/my_override.deface
+
+The file is then plain Ruby, without a comment around it:
+
+```ruby
+add_to_attributes 'a#search'
+attributes :alt => 'Click here to search'
+```
+
+Use this form for the `partial`, `template`, `cut` and `copy` [sources](#source) too:
+
+```ruby
+insert_after 'h1'
+partial 'shared/comment'
+```
 
 ## Using Deface::Override
 
-A new instance of the Deface::Override class is initialized for each customization you wish to define. When initializing a new override you must supply only one Target, Action & Source parameter and any number of Optional parameters.
-
-**Note:** the source parameter is not required when the ````:remove, :set_attributes, :add_to_attributes, :remove_from_attributes```` actions are specified.
-
-You should save your overrides in the ````app/overrides````, normally one override per file using the same file name as specified in the :name argument. Deface will automatically require these from your application, and any engines installed.
-
-**Note:** You should NOT manually require override files, as this can cause problems for precompiling.
-
-### Target
-
-* `:virtual_path` - The template / partial / layout where the override should take effect eg: *"shared/_person"*, *"admin/posts/new"* this will apply to all controller actions that use the specified template.
-
-### Action
-
-* `:remove` - Removes all elements that match the supplied selector
-
-* `:replace` - Replaces all elements that match the supplied selector
-
-* `:replace_contents` - Replaces the contents of all elements that match the supplied selector
-
-* `:surround` - Surrounds all elements that match the supplied selector, expects replacement markup to contain <%= render_original %> placeholder
-
-* `:surround_contents` - Surrounds the contents of all elements that match the supplied selector, expects replacement markup to contain <%= render_original %> placeholder
-
-* `:insert_after` - Inserts after all elements that match the supplied selector
-
-* `:insert_before` - Inserts before all elements that match the supplied selector
-
-* `:insert_top` - Inserts inside all elements that match the supplied selector, as the first child.
-
-* `:insert_bottom` - Inserts inside all elements that match the supplied selector, as the last child.
-
-* `:set_attributes` - Sets attributes on all elements that match the supplied selector, replacing existing attribute value if present or adding if not. Expects :attributes option to be passed.
-
-* `:add_to_attributes` - Appends value to attributes on all elements that match the supplied selector, adds attribute if not present. Expects :attributes option to be passed.
-
-* `:remove_from_attributes` - Removes value from attributes on all elements that match the supplied selector. Expects :attributes option to be passed.
-
-### Source
-
-* `:text` - String containing markup
-
-* `:partial` - Relative path to a partial
-
-* `:template` - Relative path to a template
-
-* `:cut` - Cuts (i.e. copies and removes) an element or a range of elements from the current template as the source, using css selector(s). Supports two versions:
-  * `selector` -  A single string css selector (first match is used).
-  * `{:start => 'selector_a', :end => 'selector_b'}` - select a range of elements using :start and :end css selectors. The end element must be a sibling of the first/starting element.
-
-* `:copy` - Copies an element or a range of elements from the current template as the source, using css selector(s). Supports two versions:
-  * `selector` -  A single string css selector (first match is used).
-  * `{:start => 'selector_a', :end => 'selector_b'}` - select a range of elements using :start and :end css selectors. The end element must be a sibling of the first/starting element.
-
-### Optional
-
-* `:name` - Unique name for override so it can be identified and modified later. This needs to be unique within the same `:virtual_path`
-
-* `:disabled` - When set to true the override will not be applied.
-
-* `:original` - Either a string containing the original markup that is being overridden, or a string that is the SHA1 digest of the original markup. If supplied Deface will log when the original markup changes, which helps highlight overrides that need attention when upgrading versions of the source application. Only really warranted for :replace overrides. NB: All whitespace is stripped before comparison. To generate the SHA1 digest do: `Digest::SHA1.hexdigest(original_markup_string.gsub(/\s/, ''))`
-
-* `:closing_selector` - A second css selector targeting an end element, allowing you to select a range of elements to apply an action against. The :closing_selector only supports the :replace, :remove and :replace_contents actions, and the end element must be a sibling of the first/starting element. Note the CSS general sibling selector (~) is used to match the first element after the opening selector (see below for an example).
-
-* `:sequence` - Used to order the application of an override for a specific virtual path, helpful when an override depends on another override being applied first, supports:
-  * `:sequence => n` - where n is a positive or negative integer (lower numbers get applied first, default 100).
-  * `:sequence => {:before => "*override_name*"}` - where "*override_name*" is the name of an override defined for the
-                                              same virtual_path, the current override will be appplied before
-                                              the named override passed.
-  * `:sequence => {:after => "*override_name*"}` - the current override will be applied after the named override passed.
-
-* `:attributes` - A hash containing all the attributes to be set on the matched elements, eg: :attributes => {:class => "green", :title => "some string"}
-
-### Examples
-
-Replaces all instances of `h1` in the `posts/_form.html.erb` partial with `<h1>New Post</h1>`
+Create one `Deface::Override` for each customization, with one target, one action, at most one source, and any options:
 
 ```ruby
+# app/overrides/new_post_title.rb
 Deface::Override.new(:virtual_path => "posts/_form",
-                     :name => "example-1",
+                     :name => "new_post_title",
                      :replace => "h1",
                      :text => "<h1>New Post</h1>")
 ```
 
-Alternatively pass it a block of code to run:
+By convention there is one override per file, and the file is named after the override.
+
+### Target
+
+* `:virtual_path` - The template, partial or layout to change, for example `"shared/_person"` or `"admin/posts/new"`. The override applies to every controller action that renders it.
+
+### Action
+
+The value of an action is a CSS selector. The action applies to every element that matches it.
+
+* `:remove` - Removes the matching elements.
+
+* `:replace` - Replaces the matching elements.
+
+* `:replace_contents` - Replaces the contents of the matching elements.
+
+* `:surround` - Surrounds the matching elements. The markup must contain a `<%= render_original %>` placeholder.
+
+* `:surround_contents` - Surrounds the contents of the matching elements. The markup must contain a `<%= render_original %>` placeholder.
+
+* `:insert_after` - Inserts after the matching elements.
+
+* `:insert_before` - Inserts before the matching elements.
+
+* `:insert_top` - Inserts inside the matching elements, as the first child.
+
+* `:insert_bottom` - Inserts inside the matching elements, as the last child.
+
+* `:set_attributes` - Sets attributes on the matching elements, replacing the value of an attribute that is already there. Takes the `:attributes` option.
+
+* `:add_to_attributes` - Appends to the value of attributes on the matching elements, adding an attribute that is not there. Takes the `:attributes` option.
+
+* `:remove_from_attributes` - Removes a value from attributes on the matching elements. Takes the `:attributes` option.
+
+### Source
+
+`:remove` and the three `attributes` actions take no source. Every other action needs one:
+
+* `:text` or `:erb` - String containing HTML or ERB markup. A block passed to `Deface::Override.new` sets `:text`.
+
+* `:haml` - String containing Haml markup.
+
+* `:slim` - String containing Slim markup.
+
+* `:partial` - Path of a partial, written without the underscore: `"shared/comment"` for `shared/_comment.html.erb`.
+
+* `:template` - Path of a template.
+
+* `:cut` - Moves an element, or a range of elements, from elsewhere in the same view. Takes one of:
+  * `'selector'` - A CSS selector. The first match is used.
+  * `{:start => 'selector_a', :end => 'selector_b'}` - The range from the first selector to the second. The end element must be a sibling of the start element.
+
+* `:copy` - Like `:cut`, but leaves the original in place. When a `:cut` or `:copy` source matches nothing, Deface logs an error and skips the override.
+
+### Optional
+
+* `:name` - Name of the override, unique within its `:virtual_path`. You need it to redefine the override or to refer to it from `:sequence`. The default is the file name and line number of the definition, for example `improved_posts_12`.
+
+* `:disabled` - When `true`, the override is not applied.
+
+* `:original` - The markup you expect the selector to match, either as a string or as its SHA1 digest. Deface logs an error when the view no longer matches it, so you know which overrides to review after upgrading the engine that owns the view. Whitespace is ignored. When you leave `:original` out, Deface logs the digest to use each time it applies the override.
+
+  To compute the digest yourself, for markup without ERB tags: `Digest::SHA1.hexdigest(original_markup_string.gsub(/\s/, ''))`. Markup with ERB tags has a different digest, because Deface computes it on the [converted markup](#implementation). Use the string or the digest from the log.
+
+* `:closing_selector` - A CSS selector for an end element, to act on a range of elements instead of one. The range ends at the first element that matches it among the siblings after the element the action selects. Works with `:remove`, `:replace`, `:replace_contents`, `:surround` and `:surround_contents`. The two `contents` actions keep the start and end elements and act on what is between them.
+
+* `:sequence` - Order in which the overrides of a view are applied, for an override that depends on another. Takes one of:
+  * `n` - A positive or negative integer. Lower numbers are applied first. The default is 100.
+  * `{:before => "override_name"}` - Applies this override before the named one, which must have the same `:virtual_path`.
+  * `{:after => "override_name"}` - Applies this override after the named one.
+
+  Deface stores names in lowercase, with a hyphen in place of any character other than a letter, a digit, `-` or `_`. Refer to an override named `My One` as `my-one`.
+
+* `:attributes` - Hash of attributes for the three `attributes` actions, for example `{:class => "green", :title => "some string"}`.
+
+* `:namespaced` - When `true`, prefixes the name with the engine that defines the override. See [Namespacing](#namespacing).
+
+### Examples
+
+Replace every `h1` in `posts/_form.html.erb`, with the markup in a block:
 
 ```ruby
 Deface::Override.new(:virtual_path => "posts/_form",
@@ -114,7 +270,7 @@ Deface::Override.new(:virtual_path => "posts/_form",
 end
 ```
 
-Inserts `<%= link_to "List Comments", comments_url(post) %>` before all instances of `p` with css class `comment` in `posts/index.html.erb`
+Insert a link before every `p` with the class `comment` in `posts/index.html.erb`:
 
 ```ruby
 Deface::Override.new(:virtual_path => "posts/index",
@@ -123,7 +279,7 @@ Deface::Override.new(:virtual_path => "posts/index",
                      :text => "<%= link_to 'List Comments', comments_url(post) %>")
 ```
 
-Inserts the contents of `shared/_comment.html.erb` after all instances of `div` with an id of `comment_21` in `posts/show.html.erb`
+Insert the contents of `shared/_comment.html.erb` after the `div` with the id `comment_21` in `posts/show.html.erb`:
 
 ```ruby
 Deface::Override.new(:virtual_path => "posts/show",
@@ -132,7 +288,7 @@ Deface::Override.new(:virtual_path => "posts/show",
                      :partial => "shared/comment")
 ```
 
-Removes any ERB block containing the string `helper_method` in the `posts/new.html.erb` template, will also log if markup being removed does not exactly match `<%= helper_method %>`
+Remove every `<%= %>` tag that contains `helper_method` from `posts/new.html.erb`, and log an error if the removed markup is not exactly `<%= helper_method %>`:
 
 ```ruby
 Deface::Override.new(:virtual_path => "posts/new",
@@ -141,7 +297,7 @@ Deface::Override.new(:virtual_path => "posts/new",
                      :original => "<%= helper_method %>")
 ```
 
-Wraps the `div` with id of `products` in ruby if statement, the <%= render_original %> in the `text` indicates where the matching content should be re-included.
+Wrap the `div` with the id `products` in a Ruby `if`. The original `div` goes where `<%= render_original %>` is:
 
 ```ruby
 Deface::Override.new(:virtual_path => "posts/new",
@@ -150,7 +306,7 @@ Deface::Override.new(:virtual_path => "posts/new",
                      :text => "<% if @product.present? %><%= render_original %><% end %>")
 ```
 
-Sets (or adds if not present) the `class` and `title` attributes to all instances of `a` with an id of `link` in `posts/index.html.erb`
+Set the `class` and `title` attributes of the `a` with the id `link` in `posts/index.html.erb`:
 
 ```ruby
 Deface::Override.new(:virtual_path => 'posts/index',
@@ -159,7 +315,7 @@ Deface::Override.new(:virtual_path => 'posts/index',
                      :attributes => {:class => 'pretty', :title => 'This is a link'})
 ```
 
-Remove an entire ERB if statement (and all it's contents) in the 'admin/products/index.html.erb' template, using the :closing_selector.
+Remove an entire ERB `if` statement, with everything in it, from `admin/products/index.html.erb`:
 
 ```ruby
 Deface::Override.new(:virtual_path => 'admin/products/index',
@@ -170,167 +326,101 @@ Deface::Override.new(:virtual_path => 'admin/products/index',
 
 ### Scope
 
-Deface scopes overrides by virtual_path (or partial / template file), that means all override names only need to be unique within that single file.
+Names are scoped by `:virtual_path`, so an override name only has to be unique within one view.
 
-### Redefining Overrides
+### Redefining overrides
 
-You can redefine an existing override by simply declaring a new override with the same `:virtual_path`, `:name` and [action](#action) that was originally used.
-You do not need to resupply all the values originally used, just the ones you want to change:
+To change an existing override, declare a new one with the same `:virtual_path` and `:name`, and only the values you want to change. This disables an override that an engine defines:
 
 ```ruby
 Deface::Override.new(:virtual_path => 'posts/index',
                      :name => 'add_attrs_to_a_link',
-                     :set_attributes => 'a#link',
                      :disabled => true)
 ```
 
+A new action or source replaces the old one.
+
 ### Namespacing
 
-If you want to avoid inadvertently redefining overrides in other engines, you can use the `namespaced` option to have
-an override automatically be namespaced to the engine in which it was defined:
+<a id="namespacing-1"></a>
+
+Two engines that use the same name for an override of the same view redefine each other's. This is easy to do by accident with `.deface` files, which take their name from the file name. The `namespaced` option avoids it by prefixing the name with the class of the engine that defines the override:
 
 ```ruby
 Deface::Override.new(:virtual_path => 'posts/index',
                      :name => 'add_link',
+                     :insert_bottom => 'h1',
+                     :text => '<a href="/posts/new">New post</a>',
                      :namespaced => true)
 ```
 
-So for example if the above override was defined in `MyEngine` it would be automatically named `my_engine_add_link`.
-This can also be activated globally for all DSL overrides in your app's `application.rb` file:
-
-```ruby
-config.deface.namespaced = true # default is false
-```
-
-## Using the Deface DSL (.deface files)
-
-Instead of defining Deface::Override instances directly, you can alternatively add `.deface` files to the `app/overrides` folder and Deface will automatically pick them up.
-The path of each override should match the path of the view template you want to modify, say for example if you have a template at:
-
-    app/views/posts/_post.html.erb
-
-Then you can override it by adding a .deface file at:
-
-    app/overrides/posts/_post/my_override.html.erb.deface
-
-The format of a .deface file is a comment showing the action to be performed, followed by any markup that would be normally passed to the :erb, :text, :haml arguments:
-
-```html
-<!-- insert_after 'h1' -->
-<h2>These robots are awesome.</h2>
-```
-
-The same effect can also be achieved with haml, by changing the overrides filename to:
-
-    app/overrides/posts/_post/my_override.html.haml.deface
-
-and including haml source:
-
-```haml
-/
-  insert_after 'h1'
-%h2 These robots are awesome.
-```
-
-#### Additional Options
-
-You can include all the additional options you can normally use when defining a Deface::Override manually, a more complex example:
-
-```html
-<!-- replace_contents 'h1' closing_selector 'div#intro'
-  sequence :before => 'my_other_override'
-  disabled -->
-<p>This is a complicated example</p>
-```
-Note options requiring a hash should be on a separate line.
-
-#### Disabled / Enabled
-
-The DSL does not accept the instance style ````:disabled => boolean```` instead you can simply include either:
-
-```html
-<!-- enabled -->
-```
-
-or
-
-```html
-<!-- disabled -->
-```
-
-#### Namespacing
-
-When using the DSL, overrides automatically take their name from the filename of the file in which they are defined
-(ie `my_override.html.erb.deface` becomes `my_override`) so overrides with the same filename will replace each other,
-even if they are defined in separate engines. If you want to avoid this, you can use the `namespaced` option :
+In a `.deface` file:
 
 ```erb
 <!-- insert_bottom 'head' namespaced -->
 ```
 
-or activate it globally for all DSL overrides in your app's `application.rb` file:
+Defined in `MyEngine::Engine`, the first override is named `my_engine/engine_add_link`. Use that name to redefine it, and `my_engine-engine_add_link` to refer to it from `:sequence`.
+
+To namespace every override, set the option in the application's configuration:
 
 ```ruby
+# config/application.rb, inside the Application class
 config.deface.namespaced = true # default is false
 ```
 
-Each override will then have its name namespaced to the engine in which it was defined
-(ie `my_override.html.erb.deface` defined in `MyEngine` becomes `my_engine_my_override`),
-allowing overrides in different engines with identical filenames to co-exist.
+## Rake tasks
 
-### DSL usage for overrides that do not include markup
+These tasks help when you write or debug overrides. Quote a task that takes arguments, because zsh treats the square brackets as a pattern. The first argument is the virtual path of the view.
 
-If your override does not require any markup, for example actions including ````:remove, :set_attributes, :remove_from_attributes, :add_to_attributes```` you can exclude the "html.erb" or "html.haml" from the file name and you do not need to wrap the arguments in a comment.
+`deface:get_result` prints the original markup of a view, the overrides defined for it, and the resulting markup. With the `diffy` gem in your Gemfile it also prints a diff:
 
-So the override filename becomes simply:
+    bin/rails 'deface:get_result[shared/_head]'
 
-    app/overrides/posts/_post/my_override.deface
+`deface:test_selector` prints the markup that a CSS selector matches in a view:
 
-And the contents:
+    bin/rails 'deface:test_selector[admin/products/index,div.toolbar]'
 
-```ruby
-add_to_attributes 'a#search'
-attributes :alt => 'Click here to search'
+`deface:test_all` applies every override and reports the ones whose selector matches nothing. It exits with status 1 if any fails, so it can run in CI after you upgrade an engine:
+
+```console
+$ bin/rails deface:test_all
+0 of 1 override(s) failed for :virtual_path => 'posts/_post'
+ 'add_headline' reported no failures
+
+Everything's looking good!
 ```
 
+`deface:failures_by_virtual_path` prints the same report for one view:
 
-## Rake Tasks
+    bin/rails 'deface:failures_by_virtual_path[posts/_post]'
 
-Deface includes a couple of rake tasks that can be helpful when defining or debugging overrides.
+`deface:precompile` and `deface:clean` write and delete compiled views. See the next section.
 
-`rake deface:get_result` - Will list the original contents of a partial or template, the overrides that have been defined for a that file, and the resulting markup. *get_result* takes a single argument which is the virtual path of the template / partial:
+## Production & precompiling
 
-    rake deface:get_result[shared/_head]
+Deface can apply the overrides ahead of time and save the resulting views to `app/compiled_views`, which Rails searches before `app/views`. The compiled views are ERB, whatever the original was written in.
 
-    rake deface:get_result['admin/products/index']
-
-`rake deface:test_selector` - Applies a given CSS selector against a partial or template and outputs the markup for each match (if any). *test_selector* requires two arguments, the first is the virtual_path for the partial / template, the second is the CSS selector to apply:
-
-    rake deface:test_selector[shared/_head,title]
-
-    rake deface:test_selector['admin/products/index','div.toolbar']
-
-`rake deface:precompile` - Generates compiled views that contain all overrides applied. See `Production & Precompiling` section below for more.
-
-    rake deface:precompile
-
-## Production & Precompiling
-
-Deface now supports precompiling where all overrides are loaded and applied to the original views and the resulting templates are then saved to your application's `app/compiled_views` directory. To precompile run:
-
-     DEFACE_ENABLED=true bundle exec rake deface:precompile
-
-It's important to disable Deface once precompiling is used to prevent overrides getting applied twice. To disable add the following line to your application's `production.rb` file:
+Once the views are compiled, disable Deface, or it applies the overrides twice:
 
 ```ruby
-config.deface.enabled = ENV['DEFACE_ENABLED'] == 'true'
+# config/environments/production.rb
+config.deface.enabled = false
 ```
 
-NOTE: You can also use precompiling in development mode.
+Then run the task that compiles them. It applies the overrides even though Deface is disabled:
+
+    bin/rails deface:precompile
+
+The task deletes `app/compiled_views` before it compiles. To go back to applying overrides at runtime, delete the directory with `bin/rails deface:clean` and enable Deface.
+
+When a view can't be compiled, the task still compiles the others, then lists the failures and exits with an error, which stops a deploy that runs it. An override of a view that no longer exists is one cause: delete the override.
+
+You can precompile in development too.
 
 ### Adding to Capistrano
 
-Adding the following to your `deploy.rb` will automatically compile the views during deploy
+Add this to your `deploy.rb` to compile the views during a deploy:
 
 ```ruby
 namespace :deface do
@@ -338,7 +428,7 @@ namespace :deface do
   task :precompile do
     on roles(:app) do
       within release_path do
-        with rails_env: fetch(:rails_env), deface_enabled: true do
+        with rails_env: fetch(:rails_env) do
           execute :rake, 'deface:precompile'
         end
       end
@@ -349,55 +439,19 @@ end
 after 'deploy:updated', 'deface:precompile'
 ```
 
-## Upgrading from 0.9 to 1.0
-
-If you are updating from 0.9.x to 1.0.0 or higher, there's a major internal change you should be aware of.
-
-Previously, erb blocks (i.e. <%= some_method %>) were converted as:
-
-```html
-  <code erb-loud> some_method </code>
-```
-They are now converted to:
-
-```html
-  <erb loud> some_method </erb>
-```
-
-This change will affect any Override that uses a selector that matches on `code` or `code[erb-loud]` or `code[erb-silent]` etc, they should be updated to `erb`, `erb[loud]` or `erb[silent]`, etc.
-
-Note: HAML & SLIM are preconverted to ERB before Deface parsers them, so the same conversions are happening there.
-
-See the [Implementation](#implementation) section below for more details.
-
-
 # Implementation
 
-Deface temporarily converts ERB files into a pseudo HTML markup that can be parsed and queried by Nokogiri, using the following approach:
+To query a view with CSS selectors, Deface converts its ERB tags into elements and attributes that Nokogiri can parse. Your selectors match against the converted markup.
 
-```erb
-<%= some ruby code %>
-```
+| In the view | What a selector sees |
+| --- | --- |
+| `<%= some ruby code %>` | `<erb loud> some ruby code </erb>` |
+| `<%== some ruby code %>` | `<erb loud>= some ruby code </erb>` |
+| `<% other ruby code %>` | `<erb silent> other ruby code </erb>` |
 
-becomes:
+So `erb[loud]:contains('link_to')` matches a tag that prints a link.
 
-```html
-<erb loud> some ruby code </erb>
-```
-
-and
-
-```erb
-<% other ruby code %>
-```
-
-becomes:
-
-```html
-<erb silent> other ruby code </erb>
-```
-
-ERB that is contained inside a HTML tag definition is converted slightly differently to ensure a valid HTML document that Nokogiri can parse:
+ERB inside an HTML tag becomes an attribute, to keep the HTML valid:
 
 ```erb
 <p id="<%= dom_id @product %>" <%= "style='display:block';" %>>
@@ -406,20 +460,35 @@ ERB that is contained inside a HTML tag definition is converted slightly differe
 becomes:
 
 ```html
-<p data-erb-id="&lt;%= dom_id @product %&gt;"  data-erb-0="&lt;%= &quot;style='display:block';&quot; %&gt;">
+<p data-erb-id="&lt;%= dom_id @product %&gt;" data-erb-0="&lt;%= &quot;style='display:block';&quot; %&gt;">
 ```
 
-Deface overrides have full access to all variables accessible to the view being customized.
+An attribute whose name Nokogiri can't parse, such as `@click="open = true"` or `@click.prevent`, becomes a numbered attribute too. Select it with `[data-erb-0*='@click']`. So does an attribute with a colon in its name, such as `x-on:click="open = true"`, when the same tag also contains a `<% %>` tag outside the attribute values, as in `<a <% if menu %>x-on:click="open = true"<% end %>>`.
 
+Deface converts Haml and Slim views to ERB first. Slim output, Haml output written with `!=`, and Haml classes and ids with Ruby values become `<%== %>`. Run `deface:test_selector` to try a selector against the converted view.
+
+The markup of an override can use every variable that the view can.
 
 # Caveats
 
-Deface uses the amazing Nokogiri library (and in turn libxml) for parsing HTML / view files, in some circumstances either Deface's own pre-parser or libxml's will fail to correctly parse a template. You can avoid such issues by ensuring your templates contain valid HTML. Some other caveats include:
+Deface parses views with Nokogiri, which uses libxml. A view that is not valid HTML can come out changed or broken.
 
-1. Ensure that your layout views include doctype, html, head and body tags in a single file, as Nokogiri will create such elements if it detects any of these tags have been incorrectly nested.
+1. Keep the doctype, `html`, `head` and `body` tags of a layout in a single file. Nokogiri creates these elements itself if it finds any of them incorrectly nested.
 
-2. Parsing will fail and result in invalid output if ERB blocks are responsible for closing an HTML tag that was opened normally, i.e. don't do this: `&lt;div <%= ">" %>`
+2. Don't let an ERB tag close an HTML tag that was opened normally, as in `<div <%= ">" %>`. Deface can't parse it and the output is invalid.
 
-3. Gems or Spree Extensions that add overrides to your application will load them in the order they are added to your Gemfile.
+3. Overrides from gems load in the order the gems appear in your Gemfile. The application's own overrides load last.
 
-4. Applying an override to a view that contains invalid markup (which, occasionally happens in Spree views) can break rendering that would normally pass a browser's own permissive rendering.  This is because the nokogiri library takes it upon itself to correct the issue, which doesn't happen prior to applying deface.  Sometimes that correction changes the rendering of the view in an unintended manner, appearing to break it.  The easiest way to tell if this is the cause of an issue for you is to put your view into http://deface.heroku.com/ and diff the output with the html which rails renders without your override.  If you see a difference in the structure of the html, you may have invalid markup in your view which nokogiri is correcting for you.  See [Spree issue #1789](https://github.com/spree/spree/pull/1789) for an example of what may be wrong in a view.
+4. Nokogiri corrects invalid markup when Deface applies an override, and the correction can change how the page renders. A browser may have rendered the original view without trouble, so the override looks like the cause. To check, run `deface:get_result` and look for differences between "Before" and "After" that your override doesn't explain. [Spree issue #1789](https://github.com/spree/spree/pull/1789) shows an example of invalid markup in a view.
+
+# Upgrading
+
+<a id="upgrading-from-09-to-10"></a>
+
+**From 1.x to 2.0.** The [changelog](CHANGELOG.markdown) lists the breaking changes. Haml and Slim users should check their selectors with `bin/rails deface:test_all`.
+
+**From 0.9 to 1.0.** Deface used to convert `<%= some_method %>` to `<code erb-loud> some_method </code>`, and converts it to `<erb loud> some_method </erb>` since 1.0. Change selectors on `code`, `code[erb-loud]` or `code[erb-silent]` to `erb`, `erb[loud]` or `erb[silent]`. This applies to Haml and Slim views too.
+
+# Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) to set up the project and run its checks, and [SECURITY.md](SECURITY.md) to report a vulnerability. Deface is released under the [MIT licence](MIT-LICENSE).

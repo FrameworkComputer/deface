@@ -1,5 +1,9 @@
+# frozen_string_literal: true
+
 require 'simplecov'
-SimpleCov.start 'rails'
+SimpleCov.start 'rails' do
+  minimum_coverage 93 if ENV['COVERAGE']
+end
 require 'rspec'
 require 'active_support'
 require 'deface'
@@ -9,59 +13,23 @@ require 'deface/action_view_extensions'
 require 'rails/version'
 require 'pry'
 
-#adding fake class as it's needed by haml 4.0, don't
-#want to have to require the entire rails stack in specs.
-module Rails
-  class Railtie
-    def self.initializer(*args)
-    end
-  end
-end
-
-begin
-  I18n.enforce_available_locales = false
-rescue
-  #shut the hell up
-end
-
 require 'haml'
 require 'deface/haml_converter'
 
+require 'rails/railtie'
 require 'slim'
+Slim::Railtie.initializers.each { |initializer| initializer.bind(Slim::Railtie.instance).run }
+require 'action_view/base'
 require 'deface/slim_converter'
 require 'generators/deface/override_generator'
 require 'time'
-
-if defined?(Haml::Options)
-  # Haml 3.2 changes the default output format to HTML5
-  Haml::Options.defaults[:format] = :xhtml
-end
 
 RSpec.configure do |config|
   config.mock_framework = :rspec
 end
 
-if Deface.before_rails_6?
-  module ActionView::CompiledTemplates
-    #empty module for testing purposes
-  end
-else
-  class ActionDispatch::DebugView
-    #empty module for testing purposes
-  end
-end
-
 shared_context "mock Rails" do
   before(:each) do
-    rails_version = Rails::VERSION::STRING
-
-    # mock rails to keep specs FAST!
-    unless defined? Rails
-      Rails = double 'Rails'
-    end
-
-    allow(Rails).to receive(:version).and_return rails_version
-
     allow(Rails).to receive(:application).and_return double('application')
     allow(Rails.application).to receive(:config).and_return double('config')
     allow(Rails.application.config).to receive(:cache_classes).and_return true
@@ -81,7 +49,7 @@ shared_context "mock Rails" do
     allow(Time).to receive(:zone).and_return double('zone')
     allow(Time.zone).to receive(:now).and_return Time.parse('1979-05-25')
 
-    require "haml/template"
+    require "haml/rails_template"
     require 'slim/erb_converter'
   end
 end
@@ -94,6 +62,10 @@ shared_context "mock Rails.application" do
     Rails.application.config.deface.haml_support = true
     Rails.application.config.deface.slim_support = true
   end
+end
+
+def attributes_to_sorted_array(src)
+   Nokogiri::HTML::DocumentFragment.parse(src).children.first.attributes
 end
 
 # Dummy Deface instance for testing actions / applicator

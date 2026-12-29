@@ -1,4 +1,7 @@
+# frozen_string_literal: true
+
 require 'spec_helper'
+require 'action_view/testing/resolvers'
 
 module Deface
   describe TemplateHelper do
@@ -17,11 +20,11 @@ module Deface
         end
 
         it "should return converted source for partial containing haml" do
-          expect(load_template_source("shared/hello", true)).to eq "<div class='<%= @some %>' id='message'><%= 'Hello, World!' %></div>\n"
+          expect(load_template_source("shared/hello", true)).to eq "<div class='<%== ::Haml::AttributeBuilder.build_class(true, @some) %>' id='message'><%= 'Hello, World!' %></div>\n"
         end
 
         it "should return converted source for partial containing slim" do
-          expect(load_template_source("shared/hi", true)).to eq "<div class=\"some\" id=\"message\"><%= ::Temple::Utils.escape_html_safe((\"Hi, World!\")) %>\n</div>"
+          expect(load_template_source("shared/hi", true)).to eq "<div class=\"some\" id=\"message\"><%== ::Temple::Utils.escape_html_safe((\"Hi, World!\")) %>\n</div>"
         end
 
         it "should return source for template" do
@@ -29,16 +32,21 @@ module Deface
         end
 
         it "should return converted source for template containing haml" do
-          expect(load_template_source("shared/pirate", false).gsub(/\s/, '')).to eq "<divid='content'><divclass='left'><p><%=print_information%></p></div><divclass='right'id='<%=@right%>'><%=render:partial=>\"sidebar\"%></div></div>"
+          expect(load_template_source("shared/pirate", false).gsub(/\s/, '')).to eq "<divid='content'><divclass='left'><p><%=print_information%></p></div><divclass='right'id='<%==::Haml::AttributeBuilder.build_id(true,@right)%>'><%=render:partial=>\"sidebar\"%></div></div>"
         end
 
         it "should return converted source for template containing slim" do
-          result = "<divid=\"content\"><divclass=\"left\"><p><%=::Temple::Utils.escape_html_safe((print_information))%></p></div><divclass=\"right\"<%_slim_codeattributes1=@right;if_slim_codeattributes1;if_slim_codeattributes1==true%>id=\"\"<%else%>id=\"<%=::Temple::Utils.escape_html_safe((_slim_codeattributes1))%>\"<%end;end%>><%=::Temple::Utils.escape_html_safe((render:partial=>\"sidebar\"))%></div></div>"
+          result = "<divid=\"content\"><divclass=\"left\"><p><%==::Temple::Utils.escape_html_safe((print_information))%></p></div><divclass=\"right\"<%_slim_codeattributes1=@right;if_slim_codeattributes1;if_slim_codeattributes1==true%>id=\"\"<%else%>id=\"<%==::Temple::Utils.escape_html_safe((_slim_codeattributes1))%>\"<%end;end%>><%==::Temple::Utils.escape_html_safe((render:partial=>\"sidebar\"))%></div></div>"
           expect(load_template_source("shared/public", false).gsub(/\s/, '')).to eq result
         end
 
         it "should return source for namespaced template" do
           expect(load_template_source("admin/posts/index", false)).to eq "<h1>Manage Posts</h1>\n"
+        end
+
+        it "should return source for template outside of a directory" do
+          resolver = ActionView::FixtureResolver.new("welcome.html.erb" => "<h1>Hi</h1>")
+          expect(load_template_source("welcome", false, lookup_context: ActionView::LookupContext.new([resolver]))).to eq "<h1>Hi</h1>"
         end
 
         it "should raise exception for non-existing file" do
@@ -51,11 +59,11 @@ module Deface
         include_context "mock Rails.application"
 
         before(:each) do
-          Deface::Override.new(:virtual_path => "shared/_post", :name => "shared#post", :remove => "p")
-          Deface::Override.new(:virtual_path => "shared/person", :name => "shared#person", :replace => "p", :text => "<h1>Argh!</h1>")
-          Deface::Override.new(:virtual_path => "shared/_hello", :name => "shared#hello", :replace_contents => "div#message", :text => "<%= 'Goodbye World!' %>")
-          Deface::Override.new(:virtual_path => "shared/pirate", :name => "shared#pirate", :replace => "p", :text => "<h1>Argh!</h1>")
-          Deface::Override.new(:virtual_path => "admin/posts/index", :name => "admin#posts#index", :replace => "h1", :text => "<h1>Argh!</h1>")
+          Deface::Override.new(virtual_path: "shared/_post", name: "shared#post", remove: "p")
+          Deface::Override.new(virtual_path: "shared/person", name: "shared#person", replace: "p", text: "<h1>Argh!</h1>")
+          Deface::Override.new(virtual_path: "shared/_hello", name: "shared#hello", replace_contents: "div#message", text: "<%= 'Goodbye World!' %>")
+          Deface::Override.new(virtual_path: "shared/pirate", name: "shared#pirate", replace: "p", text: "<h1>Argh!</h1>")
+          Deface::Override.new(virtual_path: "admin/posts/index", name: "admin#posts#index", replace: "h1", text: "<h1>Argh!</h1>")
         end
 
         it "should return overridden source for partial including overrides" do
@@ -63,11 +71,20 @@ module Deface
         end
 
         it "should return converted and overridden source for partial containing haml" do
-          expect(load_template_source("shared/hello", true).strip).to eq "<div class=\"<%= @some %>\" id=\"message\"><%= 'Goodbye World!' %></div>"
+          expect(load_template_source("shared/hello", true).strip).to eq "<div class=\"<%== ::Haml::AttributeBuilder.build_class(true, @some) %>\" id=\"message\"><%= 'Goodbye World!' %></div>"
+        end
+
+        it "should convert haml containing interpolated ruby only once" do
+          resolver = ActionView::FixtureResolver.new("posts/greeting.html.haml" => "%p test\n%b= t(\"hi \#{name}\")\n")
+          Deface::Override.new(virtual_path: "posts/greeting", name: "greeting", remove: "p")
+
+          source = load_template_source("posts/greeting", false, lookup_context: ActionView::LookupContext.new([resolver]))
+
+          expect(source.strip).to eq("<b><%= t(\"hi \#{name}\") %></b>")
         end
 
         it "should return converted and overridden source for partial containing slim" do
-          expect(load_template_source("shared/hi", true)).to eq "<div class=\"some\" id=\"message\"><%= ::Temple::Utils.escape_html_safe((\"Hi, World!\")) %>\n</div>"
+          expect(load_template_source("shared/hi", true)).to eq "<div class=\"some\" id=\"message\"><%== ::Temple::Utils.escape_html_safe((\"Hi, World!\")) %>\n</div>"
         end
 
         it "should return overridden source for partial excluding overrides" do
@@ -79,11 +96,11 @@ module Deface
         end
 
         it "should return converted and overridden source for template containing haml" do
-          expect(load_template_source("shared/pirate", false).gsub(/\s/, '')).to eq "<divid=\"content\"><divclass=\"left\"><h1>Argh!</h1></div><divclass=\"right\"id=\"<%=@right%>\"><%=render:partial=>\"sidebar\"%></div></div>"
+          expect(load_template_source("shared/pirate", false).gsub(/\s/, '')).to eq "<divid=\"content\"><divclass=\"left\"><h1>Argh!</h1></div><divclass=\"right\"id=\"<%==::Haml::AttributeBuilder.build_id(true,@right)%>\"><%=render:partial=>\"sidebar\"%></div></div>"
         end
 
         it "should return converted and overridden source for template containing slim" do
-          result = "<divid=\"content\"><divclass=\"left\"><p><%=::Temple::Utils.escape_html_safe((print_information))%></p></div><divclass=\"right\"<%_slim_codeattributes1=@right;if_slim_codeattributes1;if_slim_codeattributes1==true%>id=\"\"<%else%>id=\"<%=::Temple::Utils.escape_html_safe((_slim_codeattributes1))%>\"<%end;end%>><%=::Temple::Utils.escape_html_safe((render:partial=>\"sidebar\"))%></div></div>"
+          result = "<divid=\"content\"><divclass=\"left\"><p><%==::Temple::Utils.escape_html_safe((print_information))%></p></div><divclass=\"right\"<%_slim_codeattributes1=@right;if_slim_codeattributes1;if_slim_codeattributes1==true%>id=\"\"<%else%>id=\"<%==::Temple::Utils.escape_html_safe((_slim_codeattributes1))%>\"<%end;end%>><%==::Temple::Utils.escape_html_safe((render:partial=>\"sidebar\"))%></div></div>"
           expect(load_template_source("shared/public", false).gsub(/\s/, '')).to eq result
         end
 

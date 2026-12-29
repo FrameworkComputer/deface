@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 require 'rainbow'
 
 module Deface
@@ -6,12 +8,12 @@ module Deface
       def overrides_by_virtual_path(virtual_path)
         begin
           load_template_source(virtual_path, false, true).dup
-        rescue Exception => e
+        rescue StandardError => e
           puts "Error processing overrides for :virtual_path => '#{virtual_path}'"
           puts " #{e.message}"
           return nil
         end
-        Deface::Override.find(:virtual_path => virtual_path)
+        Deface::Override.find(virtual_path: virtual_path)
       end
 
       def output_results_by_virtual_path(virtual_path)

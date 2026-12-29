@@ -1,5 +1,8 @@
+# frozen_string_literal: true
+
 require "action_view"
 require "action_controller"
+require "active_support/core_ext/time/calculations"
 require "deface/errors"
 require "deface/template_helper"
 require "deface/original_validator"
@@ -42,18 +45,9 @@ require "deface/precompiler"
 require "deface/railtie" if defined?(Rails)
 
 module Deface
-  @before_rails_6 = ActionView.gem_version < Gem::Version.new('6.0.0')
-  @template_class = @before_rails_6 ? ActionView::CompiledTemplates : ActionDispatch::DebugView
-
-  def self.before_rails_6?
-    @before_rails_6
-  end
-
   def self.template_class
-    @template_class
+    ActionDispatch::DebugView
   end
 
-  if defined?(ActiveSupport::Digest)
-    Deface::Digest.digest_class = ActiveSupport::Digest
-  end
+  Deface::Digest.digest_class = ActiveSupport::Digest
 end

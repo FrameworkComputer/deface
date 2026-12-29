@@ -1,14 +1,16 @@
+# frozen_string_literal: true
+
 require 'spec_helper'
 require 'deface/utils/failure_finder'
 
-require 'active_support/testing/stream' if Rails::VERSION::MAJOR >= 5
+require 'active_support/testing/stream'
 
 module Deface
   module Utils
     describe FailureFinder do
       include Deface::Utils::FailureFinder
       include Deface::TemplateHelper
-      include ActiveSupport::Testing::Stream if Rails::VERSION::MAJOR >= 5
+      include ActiveSupport::Testing::Stream
       include_context "mock Rails.application"
 
       before do
@@ -18,8 +20,8 @@ module Deface
 
       context "given failing overrides" do
         before do
-          Deface::Override.new(:virtual_path => "shared/_post", :name => "good", :remove => "p")
-          Deface::Override.new(:virtual_path => "shared/_post", :name => "bad", :remove => "img")
+          Deface::Override.new(virtual_path: "shared/_post", name: "good", remove: "p")
+          Deface::Override.new(virtual_path: "shared/_post", name: "bad", remove: "img")
         end
 
         context "overrides_by_virtual_path" do
@@ -51,7 +53,7 @@ module Deface
 
       context "given no failing overrides" do
         before do
-          Deface::Override.new(:virtual_path => "shared/_post", :name => "good", :remove => "p")
+          Deface::Override.new(virtual_path: "shared/_post", name: "good", remove: "p")
         end
 
         context "overrides_by_virtual_path" do

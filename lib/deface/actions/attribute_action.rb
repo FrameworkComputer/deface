@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 module Deface
   module Actions
     class AttributeAction < Action
@@ -19,13 +21,7 @@ module Deface
       protected
 
       def normalize_attribute_name(name)
-        name = name.to_s.gsub(/"|'/, '')
-
-        if /\Adata-erb-/ =~ name
-          name.gsub!(/\Adata-erb-/, '')
-        end
-
-        name
+        name.to_s.gsub(/"|'/, '').delete_prefix('data-erb-')
       end
 
     end

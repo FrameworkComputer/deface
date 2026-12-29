@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 require 'spec_helper'
 
 require 'deface/dsl/loader'
@@ -8,35 +10,30 @@ describe Deface::DSL::Loader do
 
     context 'extension check' do
       it 'should succeed if file ends with .deface' do
-        file = double('deface file')
         filename = 'app/overrides/my_view/example_name.deface'
 
         expect { Deface::DSL::Loader.load(filename) }.not_to raise_error
       end
 
       it 'should succeed if file ends with .html.erb.deface' do
-        file = double('deface file')
         filename = 'app/overrides/my_view/example_name.html.erb.deface'
 
         expect { Deface::DSL::Loader.load(filename) }.not_to raise_error
       end
 
       it 'should succeed if file ends with .html.haml.deface' do
-        file = double('deface file')
         filename = 'app/overrides/my_view/example_name.html.haml.deface'
 
         expect { Deface::DSL::Loader.load(filename) }.not_to raise_error
       end
 
       it 'should succeed if file ends with .html.slim.deface' do
-        file = double('deface file')
         filename = 'app/overrides/my_view/example_name.html.slim.deface'
 
         expect { Deface::DSL::Loader.load(filename) }.not_to raise_error
       end
 
       it 'should fail if file ends with .blargh.deface' do
-        file = double('deface file')
         filename = 'app/overrides/example_name.blargh.deface'
 
         expect { Deface::DSL::Loader.load(filename) }.to raise_error(
@@ -44,7 +41,6 @@ describe Deface::DSL::Loader do
       end
 
       it "should suceed if parent directory has a dot(.) in it's name" do
-        file = double('deface file')
         filename = 'app/overrides/parent.dir.with.dot/example_name.html.haml.deface'
 
         expect { Deface::DSL::Loader.load(filename) }.not_to raise_error
@@ -52,7 +48,6 @@ describe Deface::DSL::Loader do
     end
 
     it 'should fail if .html.erb.deface file is in the root of app/overrides' do
-      file = double('html/erb/deface file')
       filename = 'app/overrides/example_name.html.erb.deface'
 
       expect { Deface::DSL::Loader.load(filename) }.to raise_error(
@@ -172,6 +167,11 @@ describe Deface::DSL::Loader do
       expect(the_rest).to eq "<h1>Wow!</h1>"
     end
 
+    it 'should keep a comment in the markup that repeats the first one' do
+      example = "<!-- disabled --><h1>Wow!</h1><!-- disabled -->"
+      expect(described_class.extract_dsl_commands_from_erb(example)).to eq ["\ndisabled", "<h1>Wow!</h1><!-- disabled -->"]
+    end
+
     it 'should combine multiple comments' do
       example = "<!-- test 'command' --><!-- another 'command' --><h1>Wow!</h1>"
       dsl_commands, the_rest = Deface::DSL::Loader.extract_dsl_commands_from_erb(example)
@@ -249,6 +249,26 @@ describe Deface::DSL::Loader do
       dsl_commands, the_rest = Deface::DSL::Loader.extract_dsl_commands_from_erb(example)
       expect(dsl_commands).to eq ""
       expect(the_rest).to eq example
+    end
+
+    it 'should keep markup lines that end with a slash' do
+      expect(described_class.extract_dsl_commands_from_haml("/\n  test 'command'\n%br/\n%p Wow!\n")).to eq ["\ntest 'command'\n", "%br/\n%p Wow!\n"]
+    end
+
+    it 'should keep slashes inside a command' do
+      expect(described_class.extract_dsl_commands_from_haml("/ test \"a[href='/posts']\"\n%h1 Wow!")).to eq ["test \"a[href='/posts']\"\n", "%h1 Wow!"]
+    end
+
+    it 'should work with an empty line before the comment' do
+      expect(described_class.extract_dsl_commands_from_haml("\n/ test 'command'\n%h1 Wow!\n%p Text\n")).to eq ["test 'command'\n", "%h1 Wow!\n%p Text\n"]
+    end
+
+    it 'should work with a comment that has no newline at the end' do
+      expect(described_class.extract_dsl_commands_from_haml("/ disabled")).to eq ["disabled\n", ""]
+    end
+
+    it 'should work with a block style comment using tabs' do
+      expect(described_class.extract_dsl_commands_from_haml("/\n\ttest 'command'\n%h1 Wow!")).to eq ["\ntest 'command'\n", "%h1 Wow!"]
     end
   end
 

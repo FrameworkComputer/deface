@@ -32,7 +32,7 @@ module Deface
       # Including the line number ensure unique names if multiple overrides
       # are defined in the same file
       unless args.key? :name
-        parts = caller[0].split(':')
+        parts = caller(1..1).first.split(':')
         file_name = File.basename(parts[0], '.rb')
         line_number = parts[1]
         args[:name] = "#{file_name}_#{line_number}"
@@ -41,7 +41,7 @@ module Deface
       raise(ArgumentError, ":name must be defined") unless args.key? :name
       raise(ArgumentError, ":virtual_path must be defined") if args[:virtual_path].blank?
 
-      args[:text] = content.call if block_given?
+      args[:text] = yield if block_given?
       args[:name] = "#{current_railtie.underscore}_#{args[:name]}" if Rails.application.try(:config).try(:deface).try(:namespaced) || args.delete(:namespaced)
 
       virtual_key = args[:virtual_path].to_sym
@@ -56,12 +56,12 @@ module Deface
 
         #check if the action is being redefined, and reject old action
         if (self.class.actions & args.keys).present?
-          @args.reject!{|key, value| (self.class.actions & @args.keys).include? key }
+          @args.reject!{|key, _value| self.class.actions.include? key }
         end
 
         #check if the source is being redefined, and reject old action
-        if (Deface::DEFAULT_SOURCES.map(&:to_sym) & args.keys).present?
-          @args.reject!{|key, value| (Deface::DEFAULT_SOURCES.map(&:to_sym) & @args.keys).include? key }
+        if (self.class.sources & args.keys).present?
+          @args.reject!{|key, _value| self.class.sources.include? key }
         end
 
         @args.merge!(args)
@@ -79,8 +79,6 @@ module Deface
       self.class.all[virtual_key][name_key] = self
 
       expire_compiled_template
-
-      self
     end
 
     def selector
@@ -149,7 +147,7 @@ module Deface
     # Returns a :symbol for the source argument present
     #
     def source_argument
-      Deface::DEFAULT_SOURCES.detect { |source| @args.key? source.to_sym }.try :to_sym
+      (self.class.sources & @args.keys).first
     end
 
     def source_element
@@ -210,6 +208,10 @@ module Deface
       Rails.application.config.deface.actions.map &:to_sym
     end
 
+    def self.sources
+      Rails.application.config.deface.sources.map(&:to_sym)
+    end
+
 
     private
 
@@ -221,7 +223,7 @@ module Deface
     def expire_compiled_template
       virtual_path = args[:virtual_path]
 
-      method_name = Deface.template_class.instance_methods.detect do |name|
+      method_name = Deface.template_class.instance_methods(false).detect do |name|
         name =~ /#{virtual_path.gsub(/[^a-z_]/, '_')}/
       end
 

@@ -1,9 +1,20 @@
+# frozen_string_literal: true
+
 require 'slim/erb_converter'
 
 module Deface
   class SlimConverter
+    class Generator < Temple::Generators::ERB
+      def on_dynamic(code)
+        "<%== #{code} %>"
+      end
+    end
 
-    def initialize(template, options = {})
+    class Engine < ::Slim::ERBConverter
+      replace Temple::Generators::ERB, Generator
+    end
+
+    def initialize(template)
       @template = template
     end
 
@@ -15,17 +26,13 @@ module Deface
     private
 
     def rails_converter
-      slim_erb_converter.new(
+      Engine.new(
         Temple::OptionMap.new(Slim::RailsTemplate.options.to_h.except(:engine))
       )
     end
 
     def generic_converter
-      slim_erb_converter.new
-    end
-
-    def slim_erb_converter
-      ::Slim::ERBConverter
+      Engine.new
     end
   end
 end

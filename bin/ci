@@ -1,0 +1,11 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require 'bundler/setup'
+require 'active_support'
+require 'active_support/continuous_integration'
+
+CI = ActiveSupport::ContinuousIntegration
+
+Dir.chdir File.expand_path('..', __dir__)
+require_relative '../config/ci'

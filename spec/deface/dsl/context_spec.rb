@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 require 'spec_helper'
 
 require 'deface/dsl/context'
@@ -6,27 +8,26 @@ describe Deface::DSL::Context do
   include_context "mock Rails.application"
 
   context '#create_override' do
-    subject { context = Deface::DSL::Context.new('sample_name') }
+    subject { Deface::DSL::Context.new('sample_name') }
 
     def override_should_be_created_with(expected_hash)
-      expect(Deface::Override).to receive(:new).with hash_including(expected_hash.reverse_merge(:name => 'sample_name'))
+      expect(Deface::Override).to receive(:new).with hash_including(expected_hash.reverse_merge(name: 'sample_name'))
 
       subject.create_override
     end
 
     it 'should use name passed in through initializer' do
-      override_should_be_created_with(:name => 'sample_name')
+      override_should_be_created_with(name: 'sample_name')
     end
 
     it 'should use value set with #virtual_path' do
       subject.virtual_path('test/path')
 
-      override_should_be_created_with(:virtual_path => 'test/path')
+      override_should_be_created_with(virtual_path: 'test/path')
     end
 
     context 'actions' do
-      Deface::DEFAULT_ACTIONS.each do |action|
-        action = action.to_sym
+      Deface::DEFAULT_ACTIONS.map(&:to_sym).each do |action|
         it "should use value set with ##{action}" do
           subject.send(action, "#{action}/selector")
 
@@ -50,13 +51,12 @@ describe Deface::DSL::Context do
         subject.insert_top('insert_top/selector')
         subject.insert_bottom('insert_bottom/selector')
 
-        override_should_be_created_with(:insert_bottom => 'insert_bottom/selector')        
+        override_should_be_created_with(insert_bottom: 'insert_bottom/selector')
       end
     end
 
     context 'sources' do
-      Deface::DEFAULT_SOURCES.each do |source|
-        source = source.to_sym
+      Deface::DEFAULT_SOURCES.map(&:to_sym).each do |source|
         it "should use value set with ##{source}" do
           subject.send(source, "#{source} value")
 
@@ -80,76 +80,76 @@ describe Deface::DSL::Context do
         subject.partial('partial name')
         subject.template('template/path')
 
-        override_should_be_created_with(:template => 'template/path')
+        override_should_be_created_with(template: 'template/path')
       end
     end
 
     # * <tt>:original</tt> - String containing original markup that is being overridden.
-    #   If supplied Deface will log when the original markup changes, which helps highlight overrides that need 
+    #   If supplied Deface will log when the original markup changes, which helps highlight overrides that need
     #   attention when upgrading versions of the source application. Only really warranted for :replace overrides.
     #   NB: All whitespace is stripped before comparsion.
     it 'should use value set with #original' do
       subject.original('<div>original markup</div>')
 
-      override_should_be_created_with(:original => '<div>original markup</div>')
+      override_should_be_created_with(original: '<div>original markup</div>')
     end
 
-    # * <tt>:closing_selector</tt> - A second css selector targeting an end element, allowing you to select a range 
-    #   of elements to apply an action against. The :closing_selector only supports the :replace, :remove and 
+    # * <tt>:closing_selector</tt> - A second css selector targeting an end element, allowing you to select a range
+    #   of elements to apply an action against. The :closing_selector only supports the :replace, :remove and
     #   :replace_contents actions, and the end element must be a sibling of the first/starting element. Note the CSS
     #   general sibling selector (~) is used to match the first element after the opening selector.
     it 'should use value set wih #closing_selector' do
       subject.closing_selector('closing/selector')
 
-      override_should_be_created_with(:closing_selector => 'closing/selector')
+      override_should_be_created_with(closing_selector: 'closing/selector')
     end
-    
+
     # * <tt>:sequence</tt> - Used to order the application of an override for a specific virtual path, helpful when
     #   an override depends on another override being applied first.
     #   Supports:
     #   :sequence => n - where n is a positive or negative integer (lower numbers get applied first, default 100).
-    #   :sequence => {:before => "override_name"} - where "override_name" is the name of an override defined for the 
-    #                                               same virutal_path, the current override will be appplied before 
+    #   :sequence => {:before => "override_name"} - where "override_name" is the name of an override defined for the
+    #                                               same virutal_path, the current override will be appplied before
     #                                               the named override passed.
     #   :sequence => {:after => "override_name") - the current override will be applied after the named override passed.
     it 'should use hash value set with #sequence' do
-      subject.sequence(:before => 'something')
+      subject.sequence(before: 'something')
 
-      override_should_be_created_with(:sequence => {:before => 'something'})
+      override_should_be_created_with(sequence: {before: 'something'})
     end
 
     it 'should use integer value set with #sequence' do
       subject.sequence(12)
 
-      override_should_be_created_with(:sequence => 12)
+      override_should_be_created_with(sequence: 12)
     end
 
     ## todo: combine #set_attributes and attributes for clarity
 
     # * <tt>:attributes</tt> - A hash containing all the attributes to be set on the matched elements, eg: :attributes => {:class => "green", :title => "some string"}
     it 'should use value set with attributes' do
-      subject.attributes(:class => "green", :title => "some string")
+      subject.attributes(class: "green", title: "some string")
 
-      override_should_be_created_with(:attributes => {:class => "green", :title => "some string"})
+      override_should_be_created_with(attributes: {class: "green", title: "some string"})
     end
 
     # * <tt>:disabled</tt> - When set to true the override will not be applied.
     it 'should pass { :disabled => true } when #disabled is called' do
       subject.disabled
 
-      override_should_be_created_with(:disabled => true)
+      override_should_be_created_with(disabled: true)
     end
 
     it 'should pass { :disabled => false} #enabled is called' do
       subject.enabled
 
-      override_should_be_created_with(:disabled => false)
+      override_should_be_created_with(disabled: false)
     end
 
     it "should automatically namespace the override's name when namespaced is called" do
       subject.namespaced
 
-      override_should_be_created_with(:namespaced => true)
+      override_should_be_created_with(namespaced: true)
     end
 
   end
