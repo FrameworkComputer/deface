@@ -22,7 +22,7 @@ module Deface
           if source.blank?
             raise "Compiled source was blank for '#{virtual_path}'"
           end
-          File.open(template_path, 'w') {|f| f.write source } 
+          File.open(template_path, 'w') {|f| f.write source }
         rescue Exception => e
           puts "Unable to precompile '#{virtual_path}' due to: "
           puts e.message

@@ -2,7 +2,7 @@ module Deface
   module TemplateHelper
     def self.lookup_context
       @lookup_context ||= ActionView::LookupContext.new(
-        ActionController::Base.view_paths, {:formats => [:html]}
+        ActionController::Base.view_paths, {formats: [:html]}
       )
     end
 

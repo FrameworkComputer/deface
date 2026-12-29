@@ -11,7 +11,7 @@ module Deface
           puts " #{e.message}"
           return nil
         end
-        Deface::Override.find(:virtual_path => virtual_path)
+        Deface::Override.find(virtual_path: virtual_path)
       end
 
       def output_results_by_virtual_path(virtual_path)

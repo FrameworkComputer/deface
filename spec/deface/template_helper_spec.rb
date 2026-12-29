@@ -51,11 +51,11 @@ module Deface
         include_context "mock Rails.application"
 
         before(:each) do
-          Deface::Override.new(:virtual_path => "shared/_post", :name => "shared#post", :remove => "p")
-          Deface::Override.new(:virtual_path => "shared/person", :name => "shared#person", :replace => "p", :text => "<h1>Argh!</h1>")
-          Deface::Override.new(:virtual_path => "shared/_hello", :name => "shared#hello", :replace_contents => "div#message", :text => "<%= 'Goodbye World!' %>")
-          Deface::Override.new(:virtual_path => "shared/pirate", :name => "shared#pirate", :replace => "p", :text => "<h1>Argh!</h1>")
-          Deface::Override.new(:virtual_path => "admin/posts/index", :name => "admin#posts#index", :replace => "h1", :text => "<h1>Argh!</h1>")
+          Deface::Override.new(virtual_path: "shared/_post", name: "shared#post", remove: "p")
+          Deface::Override.new(virtual_path: "shared/person", name: "shared#person", replace: "p", text: "<h1>Argh!</h1>")
+          Deface::Override.new(virtual_path: "shared/_hello", name: "shared#hello", replace_contents: "div#message", text: "<%= 'Goodbye World!' %>")
+          Deface::Override.new(virtual_path: "shared/pirate", name: "shared#pirate", replace: "p", text: "<h1>Argh!</h1>")
+          Deface::Override.new(virtual_path: "admin/posts/index", name: "admin#posts#index", replace: "h1", text: "<h1>Argh!</h1>")
         end
 
         it "should return overridden source for partial including overrides" do

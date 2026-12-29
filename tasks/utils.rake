@@ -38,7 +38,7 @@ namespace :deface do
     puts before
     puts ""
 
-    overrides = Deface::Override.find(:virtual_path => args[:virtual_path])
+    overrides = Deface::Override.find(virtual_path: args[:virtual_path])
     puts "---------------- Overrides (#{overrides.size})--------"
     overrides.each do |override|
       puts "- '#{override.name}' will#{ ' NOT' if override.args[:disabled]} be applied."
@@ -60,7 +60,7 @@ namespace :deface do
   end
 
   desc 'Load and apply all overrides, and output results'
-  task :test_all => [:environment] do |t|
+  task test_all: [:environment] do |t|
     fail_count = Deface::Override.all.keys.map(&:to_s).inject(0) do |failed, virtual_path|
       result = output_results_by_virtual_path(virtual_path)
 

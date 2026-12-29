@@ -18,8 +18,8 @@ module Deface
 
       context "given failing overrides" do
         before do
-          Deface::Override.new(:virtual_path => "shared/_post", :name => "good", :remove => "p")
-          Deface::Override.new(:virtual_path => "shared/_post", :name => "bad", :remove => "img")
+          Deface::Override.new(virtual_path: "shared/_post", name: "good", remove: "p")
+          Deface::Override.new(virtual_path: "shared/_post", name: "bad", remove: "img")
         end
 
         context "overrides_by_virtual_path" do
@@ -51,7 +51,7 @@ module Deface
 
       context "given no failing overrides" do
         before do
-          Deface::Override.new(:virtual_path => "shared/_post", :name => "good", :remove => "p")
+          Deface::Override.new(virtual_path: "shared/_post", name: "good", remove: "p")
         end
 
         context "overrides_by_virtual_path" do

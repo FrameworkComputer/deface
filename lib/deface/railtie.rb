@@ -19,21 +19,21 @@ module Deface
     # configures basic deface environment, which gets replaced
     # with real environment if deface is not disabled
     #
-    initializer "deface.add_configuration", :before => :load_environment_config do |app|
+    initializer "deface.add_configuration", before: :load_environment_config do |app|
       app.config.deface = ActiveSupport::OrderedOptions.new
       app.config.deface.enabled = true
     end
 
     # injects path for compiled views
     #
-    initializer "deface.precompile.inject_views", :before => :add_view_paths do |app|
+    initializer "deface.precompile.inject_views", before: :add_view_paths do |app|
       app.paths["app/views"].unshift "app/compiled_views"
     end
 
     # remove app/overrides from eager_load_path for app and all railites
     # as we require them manually depending on configuration values
     #
-    initializer "deface.tweak_eager_loading", :before => :set_load_path do |app|
+    initializer "deface.tweak_eager_loading", before: :set_load_path do |app|
 
       # application
       tweak_eager_loading(app)
@@ -50,7 +50,7 @@ module Deface
     # sets up deface environment and requires / loads all
     # overrides if deface is enabled.
     #
-    initializer "deface.environment", :after => :load_environment_config do |app|
+    initializer "deface.environment", after: :load_environment_config do |app|
       if app.config.deface.enabled
         # only decorate ActionView if deface is enabled
         require "deface/action_view_extensions"

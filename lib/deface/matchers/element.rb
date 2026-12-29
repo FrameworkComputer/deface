@@ -5,7 +5,7 @@ module Deface
         @selector = selector
       end
 
-      def matches(document, log=true)
+      def matches(document, _log=true)
         document.css(@selector).map { |match| [match] }
       end
     end
