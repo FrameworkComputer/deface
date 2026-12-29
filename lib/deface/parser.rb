@@ -40,9 +40,7 @@ module Deface
 
       replacements.each{ |h| h.each { |replace, with| source.gsub! replace, with } }
 
-      source.scan(/(<erb.*?>)((?:(?!<\/erb>)[\s\S])*)(<\/erb>)/).each do |match|
-        source.sub!("#{match[0]}#{match[1]}#{match[2]}") { "#{match[0]}#{CGI.escapeHTML(match[1])}#{match[2]}" }
-      end
+      source.gsub!(/(<erb.*?>)((?:(?!<\/erb>)[\s\S])*)(<\/erb>)/) { "#{$1}#{CGI.escapeHTML($2)}#{$3}" }
 
       source
     end
