@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 require 'deface'
 require 'deface/utils/failure_finder'
 require 'rainbow'

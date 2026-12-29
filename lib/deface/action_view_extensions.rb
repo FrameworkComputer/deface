@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 module Deface::ActionViewExtensions
   def self.determine_syntax(handler)
     return unless Rails.application.config.deface.enabled

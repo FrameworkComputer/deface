@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 gem 'haml', '~> 7.0'
 require 'haml'
 require 'ripper'

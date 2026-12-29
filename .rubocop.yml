@@ -1,0 +1,73 @@
+plugins:
+  - rubocop-performance
+  - rubocop-rake
+  - rubocop-rspec
+
+AllCops:
+  NewCops: enable
+  TargetRubyVersion: 3.3
+  SuggestExtensions: false
+  Exclude:
+    - 'coverage/**/*'
+    - 'gemfiles/**/*'
+    - 'memory/**/*'
+    - 'sandbox/**/*'
+    - 'vendor/**/*'
+
+Gemspec/DevelopmentDependencies:
+  EnforcedStyle: gemspec
+
+Layout:
+  Enabled: false
+
+Layout/TrailingEmptyLines:
+  Enabled: true
+
+Layout/TrailingWhitespace:
+  Enabled: true
+
+Metrics:
+  Enabled: false
+
+Naming:
+  Enabled: false
+
+RSpec:
+  Enabled: false
+
+RSpec/EmptyExampleGroup:
+  Enabled: true
+
+RSpec/ExpectActual:
+  Enabled: true
+
+RSpec/Focus:
+  Enabled: true
+
+RSpec/IdenticalEqualityAssertion:
+  Enabled: true
+
+RSpec/LeakyLocalVariable:
+  Enabled: true
+
+RSpec/RepeatedDescription:
+  Enabled: true
+
+RSpec/RepeatedExample:
+  Enabled: true
+
+RSpec/VoidExpect:
+  Enabled: true
+
+Performance/ZipWithoutBlock:
+  Enabled: false
+
+Style:
+  Enabled: false
+
+Style/FrozenStringLiteralComment:
+  Enabled: true
+
+Style/HashSyntax:
+  Enabled: true
+  EnforcedShorthandSyntax: either

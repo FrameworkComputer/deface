@@ -1,5 +1,9 @@
+# frozen_string_literal: true
+
 require 'simplecov'
-SimpleCov.start 'rails'
+SimpleCov.start 'rails' do
+  minimum_coverage 93 if ENV['COVERAGE']
+end
 require 'rspec'
 require 'active_support'
 require 'deface'

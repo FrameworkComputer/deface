@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 module Deface
   module TemplateHelper
     def self.lookup_context
