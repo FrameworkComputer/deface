@@ -1,36 +1,35 @@
 require 'nokogiri'
-require 'cgi'
+require 'cgi/escape'
+require 'cgi/util' if RUBY_VERSION < '3.5'
 
 module Deface
   class Parser
+    ERB_TAG = /(?><%.*?%>)/m
+    DOUBLE_QUOTED = /"((?:#{ERB_TAG}|[^"])*+)"/
+    SINGLE_QUOTED = /'((?:#{ERB_TAG}|[^'])*+)'/
+    UNQUOTED = /((?:#{ERB_TAG}|[^\s"'<>=])(?:#{ERB_TAG}|[^\s"'<>])*+)/
+    ATTRIBUTE_NAME = /[^\s"'<>\/=]+/
+    ELEMENT_NAME = /\A<#{ATTRIBUTE_NAME}/
+    ATTRIBUTE = /(#{ATTRIBUTE_NAME})(?:\s*=\s*(?:#{DOUBLE_QUOTED}|#{SINGLE_QUOTED}|#{UNQUOTED}))?/
+    ATTRIBUTES = /(?:#{ERB_TAG}|=\s*(?:#{DOUBLE_QUOTED}|#{SINGLE_QUOTED})|[^<>])*+/
+    COMMENT = /<!--(?!-?>)(?:#{ERB_TAG}|(?!-->).)*+-->/m
+    RAW_TEXT_ELEMENT = /(?<opening_tag><(?<element>script|style)(?![\w-])#{ATTRIBUTES})(?<raw_text>>(?:#{ERB_TAG}|(?!<\/\k<element>[\s\/>]).)*+)/mi
+    MARKUP = /#{ERB_TAG}|#{COMMENT}|#{RAW_TEXT_ELEMENT}|(?<opening_tag><\w+#{ATTRIBUTES})/
+    ERB_OPENING = /<\0?%/
+    CONDITION = /\A<%(?!=)/
+    ERB_TAG_OR_ATTRIBUTE = /#{ERB_TAG}|#{ATTRIBUTE}/
+    ERB_TAG_OR_MARKED_ATTRIBUTE = /#{ERB_TAG}|data-erb-(#{ATTRIBUTE_NAME})=(["'])(.*?)\2/m
+    NOKOGIRI_ATTRIBUTE_NAME = /\A[\w:.-]+\z/
+
+    private_constant :ERB_TAG, :DOUBLE_QUOTED, :SINGLE_QUOTED, :UNQUOTED, :ATTRIBUTE_NAME, :ELEMENT_NAME, :ATTRIBUTE, :ATTRIBUTES,
+      :COMMENT, :RAW_TEXT_ELEMENT, :MARKUP, :ERB_OPENING, :CONDITION, :ERB_TAG_OR_ATTRIBUTE, :ERB_TAG_OR_MARKED_ATTRIBUTE, :NOKOGIRI_ATTRIBUTE_NAME
+
     # converts erb to markup
     def self.erb_markup!(source)
 
-      # All opening html tags that contain <% %> blocks
-      source.scan(/<\w+[^<>]+(?:<%.*?%>[^<>]*)+/m).each do |line|
-
-        # Regexs to catch <% %> inside attributes id="<% something %>" - with double, single or no quotes
-        erb_attrs_regexs = [/([\w-]+)(\s?=\s?)(")([^"]*<%.*?%>[^"]*)/m,
-          /([\w-]+)(\s?=\s?)(')([^']*<%.*?%>[^']*)'/m,
-          /([\w-]+)(\s?=\s?)()(<%.*?%>)(?:\s|>|\z)/m]
-
-        replace_line = erb_attrs_regexs.inject(line.clone) do |replace_line, regex|
-
-          replace_line = line.scan(regex).inject(replace_line) do |replace_line, match|
-            replace_line.sub("#{match[0]}#{match[1]}#{match[2]}#{match[3]}#{match[2]}") { |m| m = " data-erb-#{match[0]}=\"#{CGI.escapeHTML(match[3])}\"" }
-          end
-
-          replace_line
-        end
-
-        i = -1
-        # Catch all <% %> inside tags id <p <%= test %>> , not inside attrs
-        replace_line.scan(/(<%.*?%>)/m).each do |match|
-          replace_line.sub!(match[0]) { |m| m = " data-erb-#{i += 1}=\"#{CGI.escapeHTML(match[0])}\"" }
-        end
-
-        source.sub!(line) { |m| m = replace_line }
-      end
+      hide_unclosed_erb_tags!(source)
+      source.gsub!(MARKUP) { |markup| $~[:opening_tag] ? "#{mark_attributes($~[:opening_tag])}#{$~[:raw_text]}" : markup }
+      source.gsub!("\0%", '%')
 
       # Replaces all <% %> not inside opening html tags
       replacements = [ {"<%=" => "<erb loud>"},
@@ -40,7 +39,7 @@ module Deface
       replacements.each{ |h| h.each { |replace, with| source.gsub! replace, with } }
 
       source.scan(/(<erb.*?>)((?:(?!<\/erb>)[\s\S])*)(<\/erb>)/).each do |match|
-        source.sub!("#{match[0]}#{match[1]}#{match[2]}") { |m| m = "#{match[0]}#{CGI.escapeHTML(match[1])}#{match[2]}" }
+        source.sub!("#{match[0]}#{match[1]}#{match[2]}") { "#{match[0]}#{CGI.escapeHTML(match[1])}#{match[2]}" }
       end
 
       source
@@ -56,23 +55,18 @@ module Deface
 
       replacements.each{ |h| h.each { |replace, with| source.gsub! replace, with } }
 
-      source.scan(/data-erb-(\d+)+=(['"])(.*?)\2/m).each do |match|
-        source.gsub!("data-erb-#{match[0]}=#{match[1]}#{match[2]}#{match[1]}") { |m| m = CGI.unescapeHTML(match[2]) }
-      end
+      source.gsub!(ERB_TAG_OR_MARKED_ATTRIBUTE) do |markup|
+        name, quote, value = $1, $2, $3
+        next CGI.unescapeHTML(markup) unless name
 
-      source.scan(/data-erb-([\w-]+)+=(["'])(.*?)\2/m).each do |match|
-        source.gsub!("data-erb-#{match[0]}=#{match[1]}#{match[2]}#{match[1]}") { |m| "#{match[0]}=#{match[1]}#{CGI.unescapeHTML(match[2])}#{match[1]}" }
-      end
-
-      # Un-escape changes from Nokogiri and erb-markup!
-      source.scan(/(<%.*?)((?:(?!%>)[\s\S])*)(%>)/).each do |match|
-        source.gsub!("#{match[0]}#{match[1]}#{match[2]}") { |m| m = "#{match[0]}#{ CGI.unescapeHTML match[1] }#{match[2]}" }
+        value = CGI.unescapeHTML(value)
+        /\A\d+\z/.match?(name) ? value : "#{name}=#{quote}#{escape_quotes(value, quote)}#{quote}"
       end
 
       if RUBY_PLATFORM == 'java'
         # Un-escapes changes from Nokogiri under Java, where " are converted to %22 when in an attribute of an element
         source.scan(/(<%.*?)((?:(?!%>)[\s\S])*)(%>)/).each do |match|
-          source.gsub!("#{match[0]}#{match[1]}#{match[2]}") { |m| m = "#{match[0]}#{ match[1].gsub('%22', '"') }#{match[2]}" }
+          source.gsub!("#{match[0]}#{match[1]}#{match[2]}") { "#{match[0]}#{ match[1].gsub('%22', '"') }#{match[2]}" }
         end
       end
 
@@ -99,13 +93,46 @@ module Deface
       apply_encoding!(source)
       erb_markup!(source)
 
-      if source =~ /<html.*?(?:(?!>)[\s\S])*>/
+      if opening_tag?(source, 'html')
         Nokogiri::HTML::Document.parse(source)
-      elsif source =~ /<body.*?(?:(?!>)[\s\S])*>/
+      elsif opening_tag?(source, 'body')
         Nokogiri::HTML::Document.parse(source).css('body').first
       else
         Nokogiri::HTML::DocumentFragment.parse(source)
       end
     end
+
+    def self.opening_tag?(source, name)
+      source.partition("<#{name}").last.include?('>')
+    end
+
+    def self.hide_unclosed_erb_tags!(source)
+      last_closing = source.rindex('%>') || 0
+      unclosed_from = [last_closing - 1, 0].max
+      source[unclosed_from..] = source[unclosed_from..].gsub('<%', "<\0%")
+    end
+
+    def self.mark_attributes(tag)
+      index = -1
+      conditional = tag.gsub(ERB_TAG_OR_ATTRIBUTE).any?(CONDITION)
+
+      element_name = tag[ELEMENT_NAME]
+      attributes = tag.delete_prefix(element_name).gsub(ERB_TAG_OR_ATTRIBUTE) do |markup|
+        name, value = $1, $2 || $3 || $4
+        supported_name = name&.match?(NOKOGIRI_ATTRIBUTE_NAME) && !(conditional && name.include?(':'))
+        next markup if supported_name && !value&.match?(ERB_OPENING)
+
+        name, value = (index += 1), markup unless supported_name
+        " data-erb-#{name}=\"#{CGI.escapeHTML(value)}\""
+      end
+
+      "#{element_name}#{attributes}"
+    end
+
+    def self.escape_quotes(value, quote)
+      value.gsub(/#{ERB_TAG}|#{quote}/) { |match| match == quote ? CGI.escapeHTML(quote) : match }
+    end
+
+    private_class_method :opening_tag?, :hide_unclosed_erb_tags!, :mark_attributes, :escape_quotes
   end
 end

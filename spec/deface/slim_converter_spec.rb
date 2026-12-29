@@ -6,12 +6,12 @@ module Deface
 
     def slim_to_erb(src)
       conv = Deface::SlimConverter.new(src)
-      conv.result.gsub("\n", "")
+      conv.result.delete("\n")
     end
 
     describe "convert slim to erb" do
       it "should hanlde simple tags" do
-        expect(slim_to_erb('div class="some" id="message"= "Hi, World!"')).to eq("<div class=\"some\" id=\"message\"><%= ::Temple::Utils.escape_html_safe((\"Hi, World!\")) %></div>")
+        expect(slim_to_erb('div class="some" id="message"= "Hi, World!"')).to eq("<div class=\"some\" id=\"message\"><%== ::Temple::Utils.escape_html_safe((\"Hi, World!\")) %></div>")
       end
 
       it "should handle complex tags" do
@@ -24,14 +24,22 @@ module Deface
           ul.dropdown
             li = link_to 'Account', account_path
             li = link_to 'Log out', logout_path
-})).to eq("<nav id=\"top-nav-bar\"><ul class=\"inline\" data-hook=\"\" id=\"nav-bar\"><% if true %><div class=\"nav-links high_res\"><li class=\"dropdown\"><div class=\"welcome\">Welcome <%= ::Temple::Utils.escape_html_safe((Spree::User.first.email)) %> &#9662;</div><ul class=\"dropdown\"><li><%= ::Temple::Utils.escape_html_safe((link_to 'Account', account_path)) %></li><li><%= ::Temple::Utils.escape_html_safe((link_to 'Log out', logout_path)) %></li></ul></li></div><% end %></ul></nav>")
+})).to eq("<nav id=\"top-nav-bar\"><ul class=\"inline\" data-hook=\"\" id=\"nav-bar\"><% if true %><div class=\"nav-links high_res\"><li class=\"dropdown\"><div class=\"welcome\">Welcome <%== ::Temple::Utils.escape_html_safe((Spree::User.first.email)) %> &#9662;</div><ul class=\"dropdown\"><li><%== ::Temple::Utils.escape_html_safe((link_to 'Account', account_path)) %></li><li><%== ::Temple::Utils.escape_html_safe((link_to 'Log out', logout_path)) %></li></ul></li></div><% end %></ul></nav>")
       end
 
       it "should handle Rails capturing" do
         expect(slim_to_erb(%q{#wishlist-form
 	= form_for Spree::WishedProduct.new do |f|
 		= f.submit 'Save'
-})).to eq("<div id=\"wishlist-form\"><% _slim_controls1 = form_for Spree::WishedProduct.new do |f| %><%= ::Temple::Utils.escape_html_safe((f.submit 'Save')) %><% end %><%= ::Temple::Utils.escape_html_safe((_slim_controls1)) %></div>")
+})).to eq("<div id=\"wishlist-form\"><% _slim_controls1 = form_for Spree::WishedProduct.new do |f| %><%== ::Temple::Utils.escape_html_safe((f.submit 'Save')) %><% end %><%== ::Temple::Utils.escape_html_safe((_slim_controls1)) %></div>")
+      end
+
+      it "should keep evaluated attributes of one-letter tags when defaced" do
+        parsed = Deface::Parser.convert(Deface::SlimConverter.new("a href=url title='home'").result)
+        erb = Deface::Parser.undo_erb_markup!(parsed.to_s)
+
+        link = Nokogiri::HTML.fragment(ActionView::Base.with_empty_template_cache.empty.render(inline: erb, locals: { url: "/home" })).at_css("a")
+        expect(link.to_h).to eq("href" => "/home", "title" => "home")
       end
     end
 

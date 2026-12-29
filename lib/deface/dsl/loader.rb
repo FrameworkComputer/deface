@@ -5,8 +5,8 @@ require 'deface/dsl/context'
 module Deface
   module DSL
     class Loader
-      def self.load(filename, options = nil, &block)
-        unless File.basename(filename) =~ /^[^\.]+(.html.(erb|haml|slim)){0,1}.deface$/
+      def self.load(filename)
+        unless /^[^\.]+(.html.(erb|haml|slim)){0,1}.deface$/.match?(File.basename(filename))
           raise "Deface::DSL does not know how to read '#{filename}'. Override files should end with just .deface, .html.erb.deface, .html.haml.deface or .html.slim.deface"
         end
 
@@ -28,7 +28,7 @@ module Deface
       end
 
       def self.build_context_method_name(context_name)
-        ext = File.extname(context_name).gsub(".", '')
+        ext = File.extname(context_name).delete(".")
         ext = "other" if ext.empty?
         "build_#{ext}_context"
       end
@@ -75,7 +75,7 @@ module Deface
           first_close_comment_index = html_file_contents.index('-->')
 
           unless first_close_comment_index.nil?
-            comment = html_file_contents[first_open_comment_index..first_close_comment_index+2]
+            comment = html_file_contents[first_open_comment_index..(first_close_comment_index+2)]
           end
 
           comment.gsub('<!--', '').gsub('-->', '').strip.scan(/[^\s"']+|"[^"]*"|'[^']*'/).each do |part|
@@ -87,33 +87,24 @@ module Deface
             dsl_commands = [dsl_commands, divider, part].join('')
           end
 
-          html_file_contents = html_file_contents.gsub(comment, '')
+          html_file_contents = html_file_contents.sub(comment, '')
         end
 
         [dsl_commands, html_file_contents]
       end
 
       def self.extract_dsl_commands_from_haml(file_contents)
-        dsl_commands = ''
+        dsl_commands = +''
 
         while starts_with_haml_comment?(file_contents)
-          first_open_comment_index = file_contents.lstrip.index('/')
-          first_close_comment_index = file_contents.index("\n")
+          comment, *lines = file_contents.lstrip.lines
+          dsl_commands << (comment.delete_prefix('/').strip + "\n")
 
-          unless first_close_comment_index.nil?
-            comment = file_contents[first_open_comment_index..first_close_comment_index]
+          while lines.first&.start_with?(' ', "\t")
+            dsl_commands << (lines.shift.strip + "\n")
           end
 
-          dsl_commands << comment.gsub('/', '').strip + "\n"
-
-          file_contents = file_contents.gsub(comment, '')
-
-          while file_contents.start_with?(' ')
-            first_newline_index = file_contents.index("\n")
-            comment = file_contents[0..first_newline_index]
-            dsl_commands << comment.gsub('/', '').strip + "\n"
-            file_contents = file_contents.gsub(comment, '')
-          end
+          file_contents = lines.join
         end
 
         [dsl_commands, file_contents]
@@ -123,8 +114,6 @@ module Deface
         alias_method :extract_dsl_commands_from_slim, :extract_dsl_commands_from_haml
       end
 
-
-      private
 
       def self.starts_with_html_comment?(line)
         line.lstrip.index('<!--') == 0
@@ -149,6 +138,9 @@ module Deface
         end
         result
       end
+
+      private_class_method :starts_with_html_comment?, :starts_with_haml_comment?,
+        :file_in_dir_below_overrides?, :determine_virtual_path
     end
   end
 end

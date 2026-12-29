@@ -3,10 +3,14 @@ require 'generator_spec/test_case'
 
 describe Deface::Generators::OverrideGenerator do
   include GeneratorSpec::TestCase
-  destination Dir.tmpdir
+  destination Dir.mktmpdir('deface-generator')
 
   before(:all) do
     prepare_destination
+  end
+
+  after(:all) do
+    FileUtils.rm_rf(destination_root)
   end
 
   context 'using erb' do

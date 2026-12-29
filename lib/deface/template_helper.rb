@@ -8,20 +8,10 @@ module Deface
 
     # used to find source for a partial or template using virtual_path
     def load_template_source(virtual_path, partial, apply_overrides=true, lookup_context: Deface::TemplateHelper.lookup_context)
-      parts = virtual_path.split("/")
-
-      if parts.size == 2
-        prefix = nil
-        name = virtual_path
-      else
-        prefix = [parts.shift]
-        name = parts.join("/")
-      end
-
-      view = lookup_context.disable_cache { lookup_context.find(name, prefix, partial) }
+      view = lookup_context.disable_cache { lookup_context.find(virtual_path, nil, partial) }
 
       source =
-        if view.handler.to_s == "Haml::Plugin"
+        if view.handler.class.to_s == "Haml::RailsTemplate"
           Deface::HamlConverter.new(view.source).result
         elsif view.handler.class.to_s == "Slim::RailsTemplate"
           Deface::SlimConverter.new(view.source).result
@@ -44,7 +34,6 @@ module Deface
           )
 
           if syntax && overrides.any?
-            source = Deface::Override.convert_source(source, syntax: syntax)
             source = Deface::Override.apply_overrides(source, overrides: overrides)
           end
         ensure

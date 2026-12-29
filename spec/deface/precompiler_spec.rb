@@ -11,7 +11,7 @@ module Deface
       environment = Deface::Environment.new
       overrides = Deface::Environment::Overrides.new
       allow(overrides).to receive_messages(all: {}) # need to do this before creating an override
-      allow(overrides).to receive_messages(all: {"posts/precompileme".to_sym => {"precompileme".parameterize => Deface::Override.new(virtual_path: "posts/precompileme", name: "precompileme", insert_bottom: 'li', text: "Added to li!")}})
+      allow(overrides).to receive_messages(all: {"posts/precompileme": {"precompileme".parameterize => Deface::Override.new(virtual_path: "posts/precompileme", name: "precompileme", insert_bottom: 'li', text: "Added to li!")}})
       allow(environment).to receive_messages(overrides: overrides)
 
       allow(Rails.application.config).to receive_messages deface: environment

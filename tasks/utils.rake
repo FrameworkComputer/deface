@@ -6,8 +6,12 @@ namespace :deface do
   include Deface::TemplateHelper
   include Deface::Utils::FailureFinder
 
+  task install: [:environment] do
+    Deface::Environment.install_when_disabled(Rails.application)
+  end
+
   desc 'Applies selectors to given partial/template, and returns match(s) source.'
-  task :test_selector, [:virtual_path, :selector] => [:environment] do |t, args|
+  task :test_selector, [:virtual_path, :selector] => [:install] do |_t, args|
 
     begin
       source = load_template_source(args[:virtual_path], false)
@@ -32,7 +36,7 @@ namespace :deface do
 
 
   desc 'Get the resulting markup for a partial/template'
-  task :get_result, [:virtual_path] => [:environment] do |t,args|
+  task :get_result, [:virtual_path] => [:install] do |_t,args|
     puts "---------------- Before ----------------"
     before = load_template_source(args[:virtual_path], false, false).dup
     puts before
@@ -60,11 +64,11 @@ namespace :deface do
   end
 
   desc 'Load and apply all overrides, and output results'
-  task test_all: [:environment] do |t|
+  task test_all: [:install] do
     fail_count = Deface::Override.all.keys.map(&:to_s).inject(0) do |failed, virtual_path|
       result = output_results_by_virtual_path(virtual_path)
 
-      failed += result
+      failed + result
     end
 
     if fail_count == 0
@@ -77,7 +81,7 @@ namespace :deface do
   end
 
   desc 'Report on failing overrides for a partial/template'
-  task :failures_by_virtual_path, [:virtual_path] => [:environment] do |t,args|
+  task :failures_by_virtual_path, [:virtual_path] => [:install] do |_t,args|
     output_results_by_virtual_path(args[:virtual_path])
   end
 end

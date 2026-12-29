@@ -74,22 +74,23 @@ module Deface
 
     def execute_action(target_element)
       validate_original(target_element)
-      create_action_command.execute(target_element)
+      command = create_action_command
+      command.execute(target_element) unless failure
     end
 
     def execute_action_on_range(target_range)
       create_action_command.execute_on_range(target_range)
     end
 
-    def create_action_command
+    def create_action_command(source_element: safe_source_element)
       commands = Rails.application.config.deface.actions
       command = commands.find { |command| command.to_sym == action }
       raise(DefaceError, "Action #{action} not found") unless command
-      command.new(source_element: safe_source_element, attributes: attributes)
+      command.new(source_element:, attributes:)
     end
 
     def compatible_with_end_selector?
-      create_action_command.range_compatible?
+      create_action_command(source_element: Deface::Parser.convert('')).range_compatible?
     end
 
     def matcher

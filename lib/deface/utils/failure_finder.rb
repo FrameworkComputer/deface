@@ -6,7 +6,7 @@ module Deface
       def overrides_by_virtual_path(virtual_path)
         begin
           load_template_source(virtual_path, false, true).dup
-        rescue Exception => e
+        rescue StandardError => e
           puts "Error processing overrides for :virtual_path => '#{virtual_path}'"
           puts " #{e.message}"
           return nil

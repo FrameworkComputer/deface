@@ -30,7 +30,7 @@ module Deface
         let(:source) { "<div><h1>Start</h1><h2>middle</h2><h3>child</h3><p><span>This is the</span> end.</p></div>" }
 
         it "should return modified source" do
-          expect(Dummy.apply(source, {virtual_path: "posts/index"}).gsub("\n", '')).to eq("<div><h1>Start</h1><% if 1==1 %><h2>middle</h2><h3>child</h3><% end %><p><span>This is the</span> end.</p></div>")
+          expect(Dummy.apply(source, {virtual_path: "posts/index"}).delete("\n")).to eq("<div><h1>Start</h1><% if 1==1 %><h2>middle</h2><h3>child</h3><% end %><p><span>This is the</span> end.</p></div>")
         end
       end
 
@@ -43,13 +43,22 @@ module Deface
         end
       end
 
+      describe "with nothing between the element and :closing_selector" do
+        before { Deface::Override.new(virtual_path: "posts/index", name: "Posts#index", surround_contents: "h1", closing_selector: "p",
+                                      text: "<b><%= render_original %></b>") }
+
+        it "should not duplicate the closing element" do
+          expect(Dummy.apply("<h1>Start</h1><p>end</p>", {virtual_path: "posts/index"})).to eq("<h1>Start</h1><b></b><p>end</p>")
+        end
+      end
+
       describe "with multiple render_original calls defined using :closing_selector" do
         before { Deface::Override.new(virtual_path: "posts/index", name: "Posts#index", surround_contents: "h1", closing_selector: "p",
                                       text: "<% if 1==1 %><%= render_original %><% else %><%= render_original %><% end %>") }
         let(:source) { "<div><h1>Start</h1><h2>middle</h2><h3>child</h3><p><span>This is the</span> end.</p></div>" }
 
         it "should return modified source" do
-          expect(Dummy.apply(source, {virtual_path: "posts/index"}).gsub("\n", '')).to eq("<div><h1>Start</h1><% if 1==1 %><h2>middle</h2><h3>child</h3><% else %><h2>middle</h2><h3>child</h3><% end %><p><span>This is the</span> end.</p></div>")
+          expect(Dummy.apply(source, {virtual_path: "posts/index"}).delete("\n")).to eq("<div><h1>Start</h1><% if 1==1 %><h2>middle</h2><h3>child</h3><% else %><h2>middle</h2><h3>child</h3><% end %><p><span>This is the</span> end.</p></div>")
         end
       end
     end

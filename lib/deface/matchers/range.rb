@@ -27,19 +27,11 @@ module Deface
       end
 
       def select_endpoints(doc, start, finish)
-        # targeting range of elements as end_selector is present
-        #
-        finish = "#{start} ~ #{finish}"
-        starting    = doc.css(start).first
+        starting = doc.css(start).first
+        return unless starting
 
-        ending = if starting && starting.parent
-          starting.parent.css(finish).first
-        else
-          doc.css(finish).first
-        end
-
-        return starting, ending
-
+        siblings = starting.xpath('following-sibling::*')
+        [starting, doc.css(finish).find { |element| siblings.include?(element) }]
       end
 
       # finds all elements upto closing sibling in nokgiri document

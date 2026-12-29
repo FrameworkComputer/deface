@@ -7,14 +7,40 @@ module Deface
 
   class Environment
     attr_accessor :overrides, :enabled, :haml_support, :namespaced, :slim_support
-    def initialize
+
+    def self.install(app)
+      require "deface/action_view_extensions"
+
+      app.config.deface = new(namespaced: app.config.deface.namespaced)
+
+      if defined?(::Haml)
+        app.config.deface.haml_support = true
+        require 'deface/haml_converter'
+      end
+
+      if defined?(::Slim)
+        app.config.deface.slim_support = true
+        require 'deface/slim_converter'
+      end
+
+      app.config.deface.overrides.early_check
+    end
+
+    def self.install_when_disabled(app)
+      return if app.config.deface.enabled
+
+      install(app)
+      app.config.deface.overrides.load_all(app)
+    end
+
+    def initialize(namespaced: false)
       @overrides    = Overrides.new
       @enabled      = true
       @haml_support = false
       @slim_support = false
       @actions      = []
       @sources      = []
-      @namespaced   = false
+      @namespaced   = namespaced
 
       Deface::DEFAULT_ACTIONS.each { |action| register_action(action) }
       Deface::DEFAULT_SOURCES.each { |source| register_source(source) }

@@ -1,8 +1,3 @@
-require 'rake'
-require 'rubygems'
-require 'rake/testtask'
-require 'rdoc/task'
-require 'rspec'
 require 'rspec/core/rake_task'
 
 require 'bundler'

@@ -5,4 +5,4 @@ Example:
     rails generate deface:override posts/_post add_headline
 
     This will create:
-        app/overrides/posts/_post/add_headline.html.{erb|haml}.deface
+        app/overrides/posts/_post/add_headline.html.{erb|haml|slim}.deface

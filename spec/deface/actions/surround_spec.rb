@@ -20,7 +20,7 @@ module Deface
         let(:source) { "<span><p>test</p></span>" }
 
         it "should return modified source" do
-          expect(Dummy.apply(source, {virtual_path: "posts/index"}).gsub("\n", '')).to eq("<span><% some_method('test') do %><p>test</p><% end %></span>")
+          expect(Dummy.apply(source, {virtual_path: "posts/index"}).delete("\n")).to eq("<span><% some_method('test') do %><p>test</p><% end %></span>")
         end
       end
 
@@ -30,7 +30,7 @@ module Deface
         let(:source) { "<span><h1>Start</h1><h2>middle</h2><p><span>This is the</span> end.</p></span>" }
 
         it "should return modified source" do
-          expect(Dummy.apply(source, {virtual_path: "posts/index"}).gsub("\n", '')).to eq("<span><% some_method('test') do %><h1>Start</h1><h2>middle</h2><p><span>This is the</span> end.</p><% end %></span>")
+          expect(Dummy.apply(source, {virtual_path: "posts/index"}).delete("\n")).to eq("<span><% some_method('test') do %><h1>Start</h1><h2>middle</h2><p><span>This is the</span> end.</p><% end %></span>")
         end
       end
 
@@ -49,7 +49,7 @@ module Deface
         let(:source) { "<span><h1>Start</h1><h2>middle</h2><p><span>This is the</span> end.</p></span>" }
 
         it "should return modified source" do
-          expect(Dummy.apply(source, {virtual_path: "posts/index"}).gsub("\n", '')).to eq("<span><% if true %><h1>Start</h1><h2>middle</h2><p><span>This is the</span> end.</p><% else %><h1>Start</h1><h2>middle</h2><p><span>This is the</span> end.</p><% end %></span>")
+          expect(Dummy.apply(source, {virtual_path: "posts/index"}).delete("\n")).to eq("<span><% if true %><h1>Start</h1><h2>middle</h2><p><span>This is the</span> end.</p><% else %><h1>Start</h1><h2>middle</h2><p><span>This is the</span> end.</p><% end %></span>")
         end
       end
     end

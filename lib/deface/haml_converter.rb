@@ -1,105 +1,151 @@
+gem 'haml', '~> 7.0'
+require 'haml'
+require 'ripper'
+
 module Deface
+  class HamlConverter
+    class AttributeCompiler < Haml::AttributeCompiler
+      private
 
-  module HamlCompilerMethods
-    def push_script(text, preserve_script, in_tag = false, preserve_tag = false,
-                    escape_html = false, nuke_inner_whitespace = false)
-      push_text "<%= #{text.strip} %>"
+      def runtime_compile(node)
+        _html, _attrs, attributes = super
+        [:multi, [:static, ' '], attributes]
+      end
 
-      if block_given?
-        yield
-        push_silent('end')
+      def compile_data!(temple, key, values)
+        super
+        temple.insert(-2, [:static, ' ']) if temple.last.first == :dynamic
+      end
+
+      def compile_boolean!(temple, key, values)
+        return super unless dynamic?(values.last)
+
+        arguments = [@escape_attrs, @quote, @format, nil].map(&:inspect).join(', ')
+        temple << [:static, ' '] << [:dynamic, "::Haml::AttributeBuilder.build(#{arguments}, {#{key.inspect} => (#{values.last.last})})"]
+      end
+
+      def compile_common!(temple, key, values)
+        temple << [:html, :attr, key, [:escape, true, attribute_value(values.last)]]
+      end
+
+      def attribute_value(value)
+        type, code = value
+        return [:static, code.to_s] if type == :static
+        return [:dynamic, "\"\#{#{code}}\""] if dynamic?(value)
+
+        [:static, eval(code).to_s] # rubocop:disable Security/Eval
+      end
+
+      def dynamic?(value)
+        type, code = value
+        type == :dynamic && !Temple::StaticAnalyzer.static?(code)
       end
     end
 
-    def push_silent(text, can_suppress = false)
-      push_text "<% #{text.strip} %>"
+    class TagCompiler < Haml::Compiler::TagCompiler
+      def initialize(identity, options)
+        super
+        @attribute_compiler = AttributeCompiler.new(identity, options)
+      end
+
+      private
+
+      def compile_contents(node)
+        return super if node.children.any? || !node.value[:parse] || node.value[:escape_interpolation]
+
+        [:escape, node.value[:escape_html], [:dynamic, node.value[:value]]]
+      end
     end
-  end
 
-  module HamlParserMethods
-    def parse_old_attributes(line)
-      attributes_hash, rest, last_line = super(line)
+    class ScriptCompiler < Haml::Compiler::ScriptCompiler
+      def compile(node)
+        return compile_interpolated_plain(node) if node.children.empty? && node.value[:escape_interpolation]
 
-      attributes_hash = "{#{deface_attributes(attributes_hash)}}"
+        script = [:escape, node.value[:escape_html], [:dynamic, node.value[:text]]]
+        return script if node.children.empty?
 
-      return attributes_hash, rest, last_line
+        [:multi, script, yield(node), [:code, 'end']]
+      end
     end
 
+    class SilentScriptCompiler < Haml::Compiler::SilentScriptCompiler
+      def compile(node)
+        script = [:code, node.value[:text]]
+        return script if node.children.empty?
 
-    def parse_new_attributes(line)
-      attributes, rest, last_line = super(line)
-
-      attributes[1] = deface_attributes(attributes[1])
-
-      return attributes, rest, last_line
+        [:multi, script, yield(node), [:code, 'end']]
+      end
     end
-    private
-      # coverts { attributes into deface compatibily attributes
-      def deface_attributes(attrs)
-        return if attrs.nil?
-        return attrs if attrs.scan(/\{/).count > 1
 
-        attrs.gsub! /\{|\}/, ''
-
-        attributes = {}
-        scanner = StringScanner.new(attrs)
-        scanner.scan(/\s+/)
-
-        until scanner.eos?
-          return unless key = scanner.scan(/:(\w*)|(["'])((?![\\#]|\2).|\\.)*\2|(\w*):/) #matches :key, 'key', "key" or key:
-          return unless scanner.scan(/\s*(=>)?\s*/) #match => or just white space
-          return unless value = scanner.scan(/(["'])((?![\\#]|\1).|\\.)*\1|[^\s,]*/) #match 'value', "value", value, @value, some-value
-          return unless scanner.scan(/\s*(?:,|$)\s*/)
-          attributes[key.to_s] = value
-        end
-
-        attrs = []
-        attributes.each do |key, value|
-          #only need to convert non-literal values
-          if value[0] != ?' && value[0] != ?" && value[0] != ?:
-            key = %Q{"data-erb-#{key.gsub(/:|'|"/,'')}"}
-            value = %Q{"<%= #{value} %>"}
-          end
-
-          if key[-1] == ?:
-            attrs << "#{key} #{value}"
-          else
-            attrs << "#{key} => #{value}"
-          end
-        end
-
-        attrs.join(', ')
-      end
-  end
-
-  class HamlConverter < Haml::Engine
-
-    # spec coverage will always be bad on one-side
-    # or the other of this if, travis-ci gemfile takes
-    # care of 3.2 haml side for now (until 3.2 is relased)
-    # then we should reverse to test 3.1 with gemfile
-    #
-    if Haml::VERSION >= "3.2"
-      class Compiler < Haml::Compiler
-        include HamlCompilerMethods
+    class Compiler < Haml::Compiler
+      def initialize(options = {})
+        super
+        identity = Haml::Identity.new
+        @script_compiler = ScriptCompiler.new(identity, options)
+        @silent_script_compiler = SilentScriptCompiler.new
+        @tag_compiler = TagCompiler.new(identity, options)
       end
 
-      class Parser < Haml::Parser
-        include HamlParserMethods
+      private
+
+      def runtime_error(error)
+        raise error
+      end
+    end
+
+    class Generator < Temple::Generators::ERB
+      def on_escape(flag, exp)
+        return compile(exp) unless flag
+
+        type, value = exp
+        type == :static ? Haml::Util.escape_html(value) : "<%= #{strip_comment(value)} %>"
+      end
+      alias on_fescape on_escape
+
+      def on_dynamic(code)
+        "<%== #{strip_comment(code)} %>"
       end
 
-      def initialize(template, options = {})
-        options[:compiler_class] = Compiler
-        options[:parser_class]   = Parser
-        super(template, options)
+      def on_code(code)
+        super(strip_comment(code))
       end
-    else
-      include HamlParserMethods
-      include HamlCompilerMethods
+
+      def on_newline
+        ''
+      end
+
+      private
+
+      def strip_comment(code)
+        code = code.strip
+        _position, type, token = Ripper.lex(code).last
+        type == :on_comment ? strip_comment(code.delete_suffix(token)) : code
+      end
+    end
+
+    class Engine < Temple::Engine
+      define_options(
+        format: :html,
+        attr_quote: "'",
+        escape_html: true,
+        escape_attrs: true,
+        autoclose: Haml::Engine.options[:autoclose],
+        filename: '',
+      )
+
+      use Haml::Parser
+      use Compiler
+      use Haml::HTML
+      use Haml::Whitespace
+      use Generator
+    end
+
+    def initialize(template)
+      @template = template
     end
 
     def result
-      Deface::Parser.undo_erb_markup! String.new(render)
+      Engine.new.call(@template)
     end
   end
 end

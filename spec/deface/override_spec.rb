@@ -166,7 +166,7 @@ module Deface
       end
 
       it "should return erb converted from slim as source" do
-        expect(@override.source).to eq("<strong class=\"erb\" id=\"message\"><%= ::Temple::Utils.escape_html_safe(('Hello, World!')) %>\n</strong>")
+        expect(@override.source).to eq("<strong class=\"erb\" id=\"message\"><%== ::Temple::Utils.escape_html_safe(('Hello, World!')) %>\n</strong>")
 
         expect(@override.source_argument).to eq(:slim)
       end
@@ -220,9 +220,9 @@ module Deface
         @override.source
 
         if RUBY_PLATFORM == 'java'
-          expect(parsed.to_s.gsub(/\n/,'')).to eq("<div><h1>Manage Posts</h1><erb loud=\"\"> some_method </erb></div>")
+          expect(parsed.to_s.delete("\n")).to eq("<div><h1>Manage Posts</h1><erb loud=\"\"> some_method </erb></div>")
         else
-          expect(parsed.to_s.gsub(/\n/,'')).to eq("<div><h1>Manage Posts</h1><erb loud> some_method </erb></div>")
+          expect(parsed.to_s.delete("\n")).to eq("<div><h1>Manage Posts</h1><erb loud> some_method </erb></div>")
         end
 
         expect(@override.source_argument).to eq(:copy)
@@ -255,9 +255,9 @@ module Deface
         @override.source
 
         if RUBY_PLATFORM == 'java'
-          expect(parsed.to_s.gsub(/\n/,'')).to eq("<h1>World</h1><erb silent=\"\"> if true </erb><p>True that!</p><erb silent=\"\"> end </erb><p>Hello</p>")
+          expect(parsed.to_s.delete("\n")).to eq("<h1>World</h1><erb silent=\"\"> if true </erb><p>True that!</p><erb silent=\"\"> end </erb><p>Hello</p>")
         else
-          expect(parsed.to_s.gsub(/\n/,'')).to eq("<h1>World</h1><erb silent> if true </erb><p>True that!</p><erb silent> end </erb><p>Hello</p>")
+          expect(parsed.to_s.delete("\n")).to eq("<h1>World</h1><erb silent> if true </erb><p>True that!</p><erb silent> end </erb><p>Hello</p>")
         end
 
         expect(@override.source_argument).to eq(:copy)
@@ -278,9 +278,9 @@ module Deface
       it "should remove cut element from original parsed source" do
         @override.source
         if RUBY_PLATFORM == 'java'
-          expect(parsed.to_s.gsub(/\n/,'')).to eq("<div><erb loud=\"\"> some_method </erb></div>")
+          expect(parsed.to_s.delete("\n")).to eq("<div><erb loud=\"\"> some_method </erb></div>")
         else
-          expect(parsed.to_s.gsub(/\n/,'')).to eq("<div><erb loud> some_method </erb></div>")
+          expect(parsed.to_s.delete("\n")).to eq("<div><erb loud> some_method </erb></div>")
         end
 
         expect(@override.source_argument).to eq(:cut)
@@ -313,9 +313,9 @@ module Deface
       it "should remove cut element from original parsed source" do
         @override.source
         if RUBY_PLATFORM == 'java'
-          expect(parsed.to_s.gsub(/\n/,'')).to eq("<h1>World</h1><erb loud=\"\"> hello </erb>")
+          expect(parsed.to_s.delete("\n")).to eq("<h1>World</h1><erb loud=\"\"> hello </erb>")
         else
-          expect(parsed.to_s.gsub(/\n/,'')).to eq("<h1>World</h1><erb loud> hello </erb>")
+          expect(parsed.to_s.delete("\n")).to eq("<h1>World</h1><erb loud> hello </erb>")
         end
 
         expect(@override.source_argument).to eq(:cut)
@@ -561,73 +561,42 @@ module Deface
 
     describe "#expire_compiled_template" do
       it "should remove compiled method when method name matches virtual path but not digest" do
-        if Deface.before_rails_6?
-          instance_methods_count = ActionView::CompiledTemplates.instance_methods.size
+        instance_methods_count = ActionDispatch::DebugView.instance_methods.size
 
-          module ActionView::CompiledTemplates
-            def _e235fa404c3c2281d4f6791162b1c638_posts_index_123123123
-              true #not a real method
-            end
-
-            def _f34556de606cec51d4f6791163fab456_posts_edit_123123123
-              true #not a real method
-            end
+        ActionDispatch::DebugView.class_eval do
+          def _e235fa404c3c2281d4f6791162b1c638_posts_index_123123123
+            true #not a real method
           end
 
-          expect(ActionView::CompiledTemplates.instance_methods.size).to eq(instance_methods_count + 2)
-          @override.send(:expire_compiled_template)
-          expect(ActionView::CompiledTemplates.instance_methods.size).to eq(instance_methods_count + 1)
-
-        else
-          instance_methods_count = ActionDispatch::DebugView.instance_methods.size
-
-          class ActionDispatch::DebugView
-            def _e235fa404c3c2281d4f6791162b1c638_posts_index_123123123
-              true #not a real method
-            end
-
-            def _f34556de606cec51d4f6791163fab456_posts_edit_123123123
-              true #not a real method
-            end
+          def _f34556de606cec51d4f6791163fab456_posts_edit_123123123
+            true #not a real method
           end
-
-          expect(ActionDispatch::DebugView.instance_methods.size).to eq(instance_methods_count + 2)
-          @override.send(:expire_compiled_template)
-          expect(ActionDispatch::DebugView.instance_methods.size).to eq(instance_methods_count + 1)
         end
+
+        expect(ActionDispatch::DebugView.instance_methods.size).to eq(instance_methods_count + 2)
+        @override.send(:expire_compiled_template)
+        expect(ActionDispatch::DebugView.instance_methods.size).to eq(instance_methods_count + 1)
+      end
+
+      it "should not try to remove a view helper whose name matches the virtual path" do
+        expect { Deface::Override.new(virtual_path: "form/with", name: "form", remove: "h1") }.not_to raise_error
+        expect(ActionDispatch::DebugView.method_defined?(:form_with)).to be(true)
       end
 
       it "should not remove compiled method when virtual path and digest matach" do
-        if Deface.before_rails_6?
-          instance_methods_count = ActionView::CompiledTemplates.instance_methods.size
+        instance_methods_count = ActionDispatch::DebugView.instance_methods.size
 
-          module ActionView::CompiledTemplates
-            def _e235fa404c3c2281d4f6791162b1c638_posts_index_123123123
-              true #not a real method
-            end
+        ActionDispatch::DebugView.class_eval do
+          def _e235fa404c3c2281d4f6791162b1c638_posts_index_123123123
+            true #not a real method
           end
-
-          expect(Deface::Override).to receive(:digest).and_return('e235fa404c3c2281d4f6791162b1c638')
-
-          expect(ActionView::CompiledTemplates.instance_methods.size).to eq(instance_methods_count + 1)
-          @override.send(:expire_compiled_template)
-          expect(ActionView::CompiledTemplates.instance_methods.size).to eq(instance_methods_count + 1)
-
-        else
-          instance_methods_count = ActionDispatch::DebugView.instance_methods.size
-
-          class ActionDispatch::DebugView
-            def _e235fa404c3c2281d4f6791162b1c638_posts_index_123123123
-              true #not a real method
-            end
-          end
-
-          expect(Deface::Override).to receive(:digest).and_return('e235fa404c3c2281d4f6791162b1c638')
-
-          expect(ActionDispatch::DebugView.instance_methods.size).to eq(instance_methods_count + 1)
-          @override.send(:expire_compiled_template)
-          expect(ActionDispatch::DebugView.instance_methods.size).to eq(instance_methods_count + 1)
         end
+
+        expect(Deface::Override).to receive(:digest).and_return('e235fa404c3c2281d4f6791162b1c638')
+
+        expect(ActionDispatch::DebugView.instance_methods.size).to eq(instance_methods_count + 1)
+        @override.send(:expire_compiled_template)
+        expect(ActionDispatch::DebugView.instance_methods.size).to eq(instance_methods_count + 1)
       end
     end
 
