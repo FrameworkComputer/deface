@@ -10,12 +10,12 @@ Gem::Specification.new do |spec|
 
   spec.summary = "Deface is a library that allows you to customize ERB, Haml and Slim views in Rails"
   spec.description = "Deface is a library that allows you to customize ERB, Haml and Slim views in a Rails application without editing the underlying view."
-  spec.homepage = "https://github.com/spree/deface#readme"
+  spec.homepage = "https://github.com/FrameworkComputer/deface#readme"
   spec.license = "MIT"
 
   spec.metadata['homepage_uri'] = spec.homepage
-  spec.metadata['source_code_uri'] = 'https://github.com/spree/deface'
-  spec.metadata['changelog_uri'] = 'https://github.com/spree/deface/releases'
+  spec.metadata['source_code_uri'] = 'https://github.com/FrameworkComputer/deface'
+  spec.metadata['changelog_uri'] = 'https://github.com/FrameworkComputer/deface/blob/main/CHANGELOG.markdown'
   spec.metadata['rubygems_mfa_required'] = 'true'
 
   spec.required_ruby_version = Gem::Requirement.new('>= 3.3')
