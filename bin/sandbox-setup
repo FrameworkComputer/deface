@@ -1,4 +1,5 @@
 #!/usr/bin/env ruby
+# frozen_string_literal: true
 
 require 'fileutils'
 extend FileUtils
@@ -26,37 +27,23 @@ SLIM
 
 File.write 'sandbox/app/overrides/improved_posts.rb', <<~RUBY
   Deface::Override.new(
-    virtual_path: "posts/show",
+    virtual_path: "posts/_post",
     name: "sparkling_post_title",
-    replace: 'p:nth-child(2)',
-    text: "<h1>✨<%= @post.title %>✨</h1>"
+    replace: "erb[loud]:contains('post.title')",
+    text: "✨<%= post.title %>✨"
   )
 
   Deface::Override.new(
-    virtual_path: "posts/show",
+    virtual_path: "posts/_post",
     name: "modern_style_post_body",
-    replace: 'p:nth-child(3)',
-    text: "<p style='border:2px gray solid; padding: 1rem;'><%= @post.body %></p>"
-  )
-
-  Deface::Override.new(
-    virtual_path: "posts/index",
-    name: "sparkling_posts_title",
-    replace: 'tr td:first-child',
-    text: "<td>✨<%= post.title %>✨</td>"
-  )
-
-  Deface::Override.new(
-    virtual_path: "posts/index",
-    name: "modern_style_post_body",
-    replace: 'tr td:nth-child(2)',
-    text: "<td style='border:2px gray solid; padding: 1rem;'><%= post.body %></d>"
+    surround: "erb[loud]:contains('post.body')",
+    text: "<span style='border:2px gray solid; padding: 1rem;'><%= render_original %></span>"
   )
 
   Deface::Override.new(
     virtual_path: "posts/index",
     name: "haml_and_slim_partials",
-    insert_before: 'table',
+    insert_before: '#posts',
     text: "
       <header><%= render 'haml_partial' %><%= render 'slim_partial' %></header>
       <section><%= render 'haml_defaced_partial' %><%= render 'slim_defaced_partial' %></section>
