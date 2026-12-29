@@ -47,7 +47,7 @@ module Deface::ActionViewExtensions
       return super unless Rails.application.config.deface.enabled
 
       @compile_mutex.synchronize do
-        current_deface_hash = Deface::Override.digest(virtual_path: @virtual_path)
+        current_deface_hash = Deface::Override.find(virtual_path: @virtual_path).map(&:args).hash
         @deface_hash = current_deface_hash if @deface_hash.nil?
 
         if @deface_hash != current_deface_hash
